@@ -290,7 +290,7 @@ const PdfCanvasViewer = forwardRef(function PdfCanvasViewer(
       loadingTask.promise
         .then(async (doc) => {
           if (!active) {
-            doc.destroy?.().catch(() => {});
+            Promise.resolve(doc.destroy?.() ?? doc.cleanup?.()).catch(() => {});
             return;
           }
           loadedDoc = doc;
@@ -365,8 +365,8 @@ const PdfCanvasViewer = forwardRef(function PdfCanvasViewer(
 
     return () => {
       active = false;
-      loadingTask?.destroy?.().catch(() => {});
-      loadedDoc?.destroy?.().catch(() => {});
+      Promise.resolve(loadingTask?.destroy?.()).catch(() => {});
+      Promise.resolve(loadedDoc?.destroy?.() ?? loadedDoc?.cleanup?.()).catch(() => {});
     };
   }, [pdfUrl, fallbackUrl, reloadNonce]);
 
