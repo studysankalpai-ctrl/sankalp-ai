@@ -196,14 +196,14 @@ export default function Library() {
       {/* Books Tab View */}
       {activeTab === 'books' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-3 p-4 rounded-2xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 shadow-2xs">
+          <div className="flex items-center justify-between flex-wrap gap-3 p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 shadow-2xs">
             <div className="flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-emerald-600" />
+              <BookOpen className="w-4 h-4 text-emerald-600 shrink-0" />
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
                   Prescribed Textbooks for {selectedSemester ? selectedSemester.name : 'Your Course'}
                 </h3>
-                <p className="text-xs text-gray-400">
+                <p className="hidden md:block text-xs text-gray-400">
                   Read textbooks online or activate SANKALP AI "Learn by Book" for sharp, to-the-point answers.
                 </p>
               </div>

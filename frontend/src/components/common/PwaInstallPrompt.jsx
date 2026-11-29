@@ -35,11 +35,11 @@ export default function PwaInstallPrompt() {
 
   return (
     <>
-      {/* 1. Floating Bottom/Mobile Install Banner */}
+      {/* 1. Floating Bottom/Mobile Install Banner (Positioned cleanly above Mobile Bottom Nav) */}
       {!bannerDismissed && (
         <aside
           aria-label="Install SANKALP Mobile App Banner"
-          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md z-40 animate-in fade-in slide-in-from-bottom-3 duration-300"
+          className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 animate-in fade-in slide-in-from-bottom-3 duration-300"
         >
           <div className="bg-white/95 dark:bg-[#0a0a0a]/95 backdrop-blur-md border border-gray-200 dark:border-neutral-800 rounded-2xl p-3.5 sm:p-4 shadow-2xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">

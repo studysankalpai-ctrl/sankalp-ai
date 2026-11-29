@@ -2,13 +2,15 @@ import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import MobileBottomNav from './MobileBottomNav';
+import MobileContextSheet from './MobileContextSheet';
 import SearchModal from '../common/SearchModal';
 import ErrorBoundary from '../common/ErrorBoundary';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 
 export default function AppLayout() {
-  const { sidebarCollapsed, initTheme, initAiCredentials, setMobileNavOpen } = useAppStore();
+  const { sidebarCollapsed, initTheme, initAiCredentials, setMobileNavOpen, setAcademicSheetOpen } = useAppStore();
   const { initPwa } = usePwaStore();
   const location = useLocation();
   const isPdfPage = location.pathname.startsWith('/pdf/');
@@ -24,32 +26,35 @@ export default function AppLayout() {
     initPwa();
   }, [initTheme, initAiCredentials, initPwa]);
 
-  // Automatically close mobile sidebar whenever navigating to any page
+  // Automatically close mobile drawers/sheets whenever navigating to any page
   useEffect(() => {
     setMobileNavOpen(false);
-  }, [location.pathname, location.search, setMobileNavOpen]);
+    setAcademicSheetOpen(false);
+  }, [location.pathname, location.search, setMobileNavOpen, setAcademicSheetOpen]);
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-[#F7F8FC] dark:bg-black text-gray-900 dark:text-gray-100 flex flex-col selection:bg-indigo-500 selection:text-white">
-      {/* Sidebar Navigation */}
+    <div className="h-dvh w-full overflow-hidden bg-[#F7F8FC] dark:bg-black text-gray-900 dark:text-gray-100 flex flex-col selection:bg-indigo-500 selection:text-white">
+      {/* Desktop Sidebar Navigation */}
       <Sidebar />
 
-      {/* Top Header */}
+      {/* Top App Header */}
       <Header />
 
-      {/* Main Content Area */}
+      {/* Main Content Area (Properly bounded between Header and Mobile Bottom Nav with safe-area support) */}
       <main
-        className={`flex-1 min-w-0 transition-all duration-300 ${
+        className={`flex-1 min-w-0 min-h-0 h-full transition-all duration-300 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
+          sidebarCollapsed ? 'pl-0 md:pl-20' : 'pl-0 md:pl-64'
+        } ${
           isFullBleedPage
-            ? 'h-[calc(100vh-4rem-env(safe-area-inset-top,0px))] mt-[calc(4rem+env(safe-area-inset-top,0px))] flex flex-col overflow-hidden p-0 m-0'
-            : 'h-[calc(100vh-4rem-env(safe-area-inset-top,0px))] mt-[calc(4rem+env(safe-area-inset-top,0px))] overflow-y-auto overflow-x-hidden flex flex-col justify-between'
-        } ${sidebarCollapsed ? 'pl-0 md:pl-20' : 'pl-0 md:pl-64'}`}
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-y-auto overflow-x-hidden flex flex-col justify-between overscroll-contain'
+        }`}
       >
         <div
           className={
             isFullBleedPage
-              ? 'p-0 m-0 w-full h-full flex-1 min-w-0 overflow-hidden'
-              : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 flex-1 w-full'
+              ? 'w-full h-full flex-1 min-w-0 min-h-0 overflow-hidden'
+              : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-8 flex-1 w-full'
           }
         >
           <ErrorBoundary>
@@ -57,9 +62,9 @@ export default function AppLayout() {
           </ErrorBoundary>
         </div>
 
-        {/* Global Student App Footer (hidden on full-bleed study & chat pages) */}
+        {/* Desktop Student App Footer (Hidden on Mobile App UI & Full-bleed workspaces) */}
         {!isFullBleedPage && (
-          <footer className="mt-auto border-t border-gray-200 dark:border-gray-800 bg-white/50 dark:bg-gray-950/40 backdrop-blur-sm py-4 px-4 sm:px-8 text-xs text-gray-500 dark:text-gray-400">
+          <footer className="hidden md:block mt-auto border-t border-gray-200 dark:border-gray-800 bg-white/50 dark:bg-gray-950/40 backdrop-blur-sm py-4 px-4 sm:px-8 text-xs text-gray-500 dark:text-gray-400">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span className="font-extrabold text-gray-900 dark:text-gray-100 tracking-tight">
@@ -86,6 +91,12 @@ export default function AppLayout() {
           </footer>
         )}
       </main>
+
+      {/* Mobile Bottom Navigation Bar + More Sheet (hidden on md+) */}
+      <MobileBottomNav />
+
+      {/* Mobile Course / Semester / Subject Bottom Sheet (hidden on md+) */}
+      <MobileContextSheet />
 
       {/* Global Search Dialog */}
       <SearchModal />

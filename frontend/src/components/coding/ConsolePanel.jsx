@@ -451,7 +451,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
   return (
     <div
       className={`w-full bg-white dark:bg-[#08090d] rounded-xl border border-gray-200 dark:border-neutral-800/90 flex flex-col overflow-hidden transition-all duration-200 shadow-md dark:shadow-2xl ${
-        isExpanded ? 'h-[460px]' : 'h-[230px]'
+        isExpanded ? 'h-[340px] sm:h-[460px]' : 'h-[190px] sm:h-[230px]'
       }`}
     >
       {/* ============================================================ */}

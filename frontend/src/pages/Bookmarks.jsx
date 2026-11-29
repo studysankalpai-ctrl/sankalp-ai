@@ -10,6 +10,8 @@ import {
   ClipboardCheck,
   AlertTriangle,
   ArrowRight,
+  Copy,
+  Check,
 } from 'lucide-react';
 import PageHeader from '../components/common/PageHeader';
 import ConfirmDialog from '../components/common/ConfirmDialog';
@@ -21,6 +23,7 @@ export default function Bookmarks() {
   const [savedAnswers, setSavedAnswers] = useState([]);
   const [savedTests, setSavedTests] = useState([]);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [copiedAnswerIdx, setCopiedAnswerIdx] = useState(null);
 
   const loadData = () => {
     setSavedQuestions(JSON.parse(localStorage.getItem('sankalp_saved_questions') || '[]'));
@@ -86,8 +89,234 @@ export default function Bookmarks() {
     toast.success('Local study history cleared');
   };
 
+  const handleCopySavedAnswer = (text, idx) => {
+    navigator.clipboard.writeText(text || '');
+    setCopiedAnswerIdx(idx);
+    toast.success('Copied saved note!');
+    setTimeout(() => setCopiedAnswerIdx(null), 1500);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6 select-none animate-in fade-in duration-200">
+      {/* =================================================================== */}
+      {/* MOBILE SAVED NOTES UI (md:hidden — Clean Native App View)           */}
+      {/* =================================================================== */}
+      <div className="md:hidden space-y-4 pb-4">
+        {/* Compact Header & Icon Actions */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div>
+            <h1 className="text-xl font-black tracking-tight text-gray-950 dark:text-white leading-tight">
+              Saved Notes
+            </h1>
+            <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+              {savedQuestions.length} Qs • {savedAnswers.length} Notes • {savedTests.length} Scores
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportData}
+              className="p-2 rounded-xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300 cursor-pointer"
+              title="Export JSON Backup"
+            >
+              <Download className="w-4 h-4" />
+            </button>
+            <label
+              className="p-2 rounded-xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300 cursor-pointer"
+              title="Import JSON Backup"
+            >
+              <Upload className="w-4 h-4" />
+              <input type="file" accept=".json" onChange={handleImportData} className="hidden" />
+            </label>
+            <button
+              type="button"
+              onClick={() => setConfirmClearOpen(true)}
+              className="p-2 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 cursor-pointer"
+              title="Clear All Data"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Full-Width 3-Tab Segmented Switcher */}
+        <div className="grid grid-cols-3 p-1 rounded-2xl bg-gray-100 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 text-[11px] font-bold">
+          <button
+            type="button"
+            onClick={() => setActiveTab('questions')}
+            className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+              activeTab === 'questions'
+                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <FileQuestion className="w-3.5 h-3.5 shrink-0" />
+            <span>Qs ({savedQuestions.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('answers')}
+            className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+              activeTab === 'answers'
+                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>Notes ({savedAnswers.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('tests')}
+            className={`py-2 px-1 rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer ${
+              activeTab === 'tests'
+                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Tests ({savedTests.length})</span>
+          </button>
+        </div>
+
+        {/* Mobile Tab Content: Questions */}
+        {activeTab === 'questions' && (
+          <div className="space-y-2.5">
+            {savedQuestions.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-center space-y-2">
+                <FileQuestion className="w-7 h-7 mx-auto text-gray-300 dark:text-neutral-700" />
+                <p className="text-xs font-bold text-gray-500 dark:text-gray-400">No saved questions yet</p>
+              </div>
+            ) : (
+              savedQuestions.map((q, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                      {q.marks ? `${q.marks} Marks` : 'PYQ'}
+                    </span>
+                    <p className="text-xs font-bold text-gray-900 dark:text-gray-100 leading-snug">
+                      {q.question_text || q.question}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = savedQuestions.filter((_, i) => i !== idx);
+                      setSavedQuestions(next);
+                      localStorage.setItem('sankalp_saved_questions', JSON.stringify(next));
+                    }}
+                    className="p-1.5 rounded-xl text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 shrink-0 cursor-pointer"
+                    aria-label="Remove question"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Mobile Tab Content: Bookmarked Answers / Notes */}
+        {activeTab === 'answers' && (
+          <div className="space-y-3">
+            {savedAnswers.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-center space-y-2">
+                <Bookmark className="w-7 h-7 mx-auto text-gray-300 dark:text-neutral-700" />
+                <p className="text-xs font-bold text-gray-500 dark:text-gray-400">No bookmarked notes yet</p>
+              </div>
+            ) : (
+              savedAnswers.map((a, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-gray-100 dark:border-neutral-800">
+                    <span className="text-[11px] font-extrabold text-indigo-600 dark:text-indigo-400 truncate">
+                      {a.subject || 'Saved Note'}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleCopySavedAnswer(a.answer, idx)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-indigo-500 cursor-pointer"
+                        title="Copy Note"
+                      >
+                        {copiedAnswerIdx === idx ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = savedAnswers.filter((_, i) => i !== idx);
+                          setSavedAnswers(next);
+                          localStorage.setItem('sankalp_bookmarked_answers', JSON.stringify(next));
+                        }}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 cursor-pointer"
+                        title="Delete Note"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed line-clamp-6">
+                    {a.answer}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Mobile Tab Content: Mock Test Scores */}
+        {activeTab === 'tests' && (
+          <div className="space-y-2.5">
+            {savedTests.length === 0 ? (
+              <div className="p-8 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-center space-y-2">
+                <ClipboardCheck className="w-7 h-7 mx-auto text-gray-300 dark:text-neutral-700" />
+                <p className="text-xs font-bold text-gray-500 dark:text-gray-400">No mock test scores yet</p>
+              </div>
+            ) : (
+              savedTests.map((t, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-gray-950 dark:text-white truncate">
+                      {t.subjectName}
+                    </h4>
+                    <p className="text-[10px] text-gray-400 mt-0.5">
+                      {t.date} • Grade {t.grade}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-sm font-black text-indigo-600 dark:text-indigo-400 block leading-none">
+                      {t.totalAwarded}/{t.totalMaxMarks}
+                    </span>
+                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {t.percentage}%
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* =================================================================== */}
+      {/* DESKTOP BOOKMARKS UI (hidden md:block — Original Desktop Layout)    */}
+      {/* =================================================================== */}
+      <div className="hidden md:block space-y-6">
       <PageHeader
         title="Saved Notes & Questions"
         description="Your bookmarked answers, saved practice questions, and mock test scores stored in your browser."
@@ -256,6 +485,7 @@ export default function Bookmarks() {
           )}
         </div>
       )}
+      </div>
 
       <ConfirmDialog
         isOpen={confirmClearOpen}

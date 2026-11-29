@@ -10,6 +10,7 @@ import {
   GraduationCap,
   BookOpen,
   Download,
+  ChevronDown,
 } from 'lucide-react';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
@@ -20,7 +21,7 @@ export default function Header() {
   const {
     sidebarCollapsed,
     toggleSidebar,
-    setMobileNavOpen,
+    setAcademicSheetOpen,
     darkMode,
     toggleTheme,
     setSearchOpen,
@@ -44,20 +45,26 @@ export default function Header() {
 
   return (
     <header
-      className={`fixed top-0 right-0 z-30 h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/80 dark:bg-black/80 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800/80 transition-all duration-300 flex items-center justify-between px-3 sm:px-6 ${
+      className={`fixed top-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/90 dark:bg-black/90 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800/80 transition-all duration-300 flex items-center justify-between gap-2 px-3 sm:px-6 ${
         sidebarCollapsed ? 'left-0 md:left-20' : 'left-0 md:left-64'
       }`}
     >
-      {/* Left: Desktop sidebar toggle + Mobile hamburger + Global Search bar */}
-      <div className="flex items-center gap-1 sm:gap-2 flex-1 min-w-0 max-w-xs sm:max-w-md">
-        {/* Mobile menu button */}
-        <button
-          onClick={() => setMobileNavOpen(true)}
-          className="p-1.5 sm:p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 md:hidden shrink-0 cursor-pointer"
-          title="Open Menu"
+      {/* Left: Mobile Native App Brand + Desktop Sidebar Toggle & Global Search */}
+      <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 max-w-xs sm:max-w-md">
+        {/* Mobile App Brand Logo Icon Only (Text hidden on mobile for clean app bar) */}
+        <Link
+          to="/dashboard"
+          className="flex md:hidden items-center shrink-0 group"
+          title="SANKALP AI Home"
         >
-          <Menu className="w-5 h-5" />
-        </button>
+          <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-neutral-900 border border-gray-200/70 dark:border-neutral-800">
+            <img
+              src="/Logo.png"
+              alt="SANKALP AI"
+              className="w-full h-full object-contain"
+            />
+          </div>
+        </Link>
 
         {/* Desktop Sidebar Toggle Button */}
         <button
@@ -81,19 +88,19 @@ export default function Header() {
             Ctrl K
           </kbd>
         </button>
-
-        {/* Mobile Search Icon Button */}
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="sm:hidden p-1.5 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
-          title="Search"
-        >
-          <Search className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Right: Academic Context Selector + Actions */}
-      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
+        {/* Mobile Search Icon Button */}
+        <button
+          onClick={() => setSearchOpen(true)}
+          className="sm:hidden p-1.5 rounded-xl text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0 cursor-pointer"
+          title="Search"
+          aria-label="Search"
+        >
+          <Search className="w-4 h-4" />
+        </button>
         {/* Course, Semester & Subject Selector - Zero Latency (0ms) */}
         <div className="hidden sm:flex items-center gap-1.5 md:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-800 text-xs">
           <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
@@ -168,20 +175,22 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Mobile Degree & Subject Badge */}
+        {/* Mobile Degree & Subject Badge — opens Native Academic Bottom Sheet */}
         <button
-          onClick={() => setMobileNavOpen(true)}
-          className="sm:hidden flex items-center gap-1 px-2 py-1 rounded-xl bg-gray-100 dark:bg-gray-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 max-w-[110px] truncate"
+          type="button"
+          onClick={() => setAcademicSheetOpen(true)}
+          className="sm:hidden flex items-center gap-1 px-2 py-1 rounded-xl bg-gray-100 dark:bg-neutral-900 text-[11px] font-bold text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-neutral-800 max-w-[92px] cursor-pointer active:scale-95 transition-transform"
           title="Change Course, Semester & Subject"
         >
           <GraduationCap className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-          <span className="truncate">{selectedSubject?.code || selectedCourse?.code || 'Course'}</span>
+          <span className="truncate">{selectedSubject?.code || selectedCourse?.code || 'Subject'}</span>
+          <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
         </button>
 
         {/* AI Key Status Pill */}
         <Link
           to="/settings"
-          className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
+          className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors shrink-0 ${
             isAiConnected
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
               : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 animate-pulse'
@@ -206,12 +215,12 @@ export default function Header() {
           <button
             type="button"
             onClick={promptInstall}
-            className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors shrink-0 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors shrink-0 cursor-pointer"
             title="Install SANKALP App on this device"
           >
             <Download className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
             <span className="hidden md:inline">Install App</span>
-            <span className="md:hidden text-[10px]">Install</span>
+            <span className="hidden min-[400px]:inline md:hidden text-[10px]">Install</span>
           </button>
         )}
 

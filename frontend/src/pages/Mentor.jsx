@@ -97,7 +97,9 @@ export default function Mentor() {
   );
   const [loading, setLoading] = useState(false);
   const [dbLoading, setDbLoading] = useState(true);
-  const [contextPanelOpen, setContextPanelOpen] = useState(true);
+  const [contextPanelOpen, setContextPanelOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [subjectContext, setSubjectContext] = useState(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
@@ -439,12 +441,18 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
   const handleExplainFullUnit = (u) => {
     setSelectedUnitNumber(u.number);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setContextPanelOpen(false);
+    }
     const prompt = buildUnitPrompt(u);
     executePrompt(prompt);
   };
 
   const handleInsertUnitPrompt = (u) => {
     setSelectedUnitNumber(u.number);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setContextPanelOpen(false);
+    }
     const prompt = buildUnitPrompt(u);
     setInputValue(prompt);
     toast.success(`Unit ${u.number} syllabus loaded into prompt box`);
@@ -836,11 +844,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           {/* Syllabus Context Toggle */}
           <button
             onClick={() => setContextPanelOpen(!contextPanelOpen)}
-            className="hidden lg:flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-            title="Toggle Syllabus Context"
+            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
+              contextPanelOpen
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+            }`}
+            title="Toggle Subject Units & High-Yield Topics"
           >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Syllabus</span>
+            <Layers className="w-3.5 h-3.5 text-indigo-500" />
+            <span className="hidden sm:inline">Syllabus</span>
           </button>
         </div>
       </div>
@@ -1171,8 +1183,8 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             </div>
           )}
 
-          {/* Message Input Box (With iPhone Safe Area Bottom Protection) */}
-          <div className="p-2.5 sm:p-4 pb-[max(0.625rem,calc(env(safe-area-inset-bottom,0px)+0.25rem))] bg-white dark:bg-[#0a0a0a] border-t border-gray-200 dark:border-gray-800 shrink-0">
+          {/* Message Input Box (Flush cleanly above Mobile Bottom Nav) */}
+          <div className="p-2.5 sm:p-4 bg-white dark:bg-[#0a0a0a] border-t border-gray-200 dark:border-gray-800 shrink-0">
             {/* Active Book Ribbon if Learn by Book Mode is On */}
             {learnByBook && (
               <div className="max-w-4xl mx-auto px-3 py-1.5 sm:px-4 sm:py-2 mb-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 shadow-2xs">
@@ -1216,28 +1228,32 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             </div>
-
-            <div className="max-w-4xl mx-auto flex items-center justify-between text-[11px] text-gray-400 mt-2 px-1">
-              <span className="flex items-center gap-1.5">
-                <span>AI: <strong className="text-gray-600 dark:text-gray-300">SANKALP AI</strong></span>
-                <span>&bull;</span>
-                <span className="text-emerald-600 dark:text-emerald-400">IndexedDB: {selectedSubject?.code || 'Active'}</span>
-              </span>
-              <button
-                onClick={() => setConfirmClearOpen(true)}
-                disabled={userQCount === 0}
-                className="hover:text-red-500 transition-colors flex items-center gap-1 disabled:opacity-30 disabled:hover:text-gray-400"
-              >
-                <Trash2 className="w-3 h-3" /> Clear this subject chat
-              </button>
-            </div>
           </div>
         </div>
 
-        {/* Right Optional Academic Context Panel */}
+        {/* Right Academic Context Panel (Mobile Slide-Over Drawer on < lg, Side Panel on lg+) */}
         {contextPanelOpen && (
-          <aside className="hidden lg:flex flex-col w-80 shrink-0 bg-white dark:bg-[#0a0a0a] border-l border-gray-200 dark:border-gray-800 p-4 overflow-y-auto space-y-6">
-            <div>
+          <>
+            <div
+              className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
+              onClick={() => setContextPanelOpen(false)}
+              aria-hidden="true"
+            />
+            <aside className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#0a0a0a] border-l border-gray-200 dark:border-gray-800 p-4 overflow-y-auto space-y-6 shadow-2xl lg:shadow-none">
+              <div className="flex items-center justify-between lg:hidden pb-2 border-b border-gray-100 dark:border-gray-800">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-gray-900 dark:text-white flex items-center gap-1.5">
+                  <Layers className="w-4 h-4 text-indigo-500" />
+                  Subject Units &amp; Topics
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setContextPanelOpen(false)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5 text-indigo-500" /> Subject Units
@@ -1319,11 +1335,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                   {subjectContext.topics.slice(0, 5).map((t) => (
                     <div
                       key={t._id}
-                      onClick={() =>
+                      onClick={() => {
                         setInputValue(
                           `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
-                        )
-                      }
+                        );
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          setContextPanelOpen(false);
+                        }
+                      }}
                       className="p-2 rounded-xl text-xs hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer flex items-center justify-between transition-colors"
                     >
                       <span className="font-medium text-gray-700 dark:text-gray-300 truncate max-w-[180px]">
@@ -1337,7 +1356,8 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 </div>
               </div>
             )}
-          </aside>
+            </aside>
+          </>
         )}
       </div>
 

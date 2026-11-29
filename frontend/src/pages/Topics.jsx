@@ -117,7 +117,210 @@ export default function Topics() {
   const mediumPriorityCount = topics.filter((t) => t.priority === 'medium').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6 select-none animate-in fade-in duration-200">
+      {/* =================================================================== */}
+      {/* MOBILE IMPORTANT TOPICS UI (md:hidden — Clean Native App View)      */}
+      {/* =================================================================== */}
+      <div className="md:hidden space-y-4 pb-4">
+        {/* Compact Header & Analyze CTA */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <div className="min-w-0">
+            <h1 className="text-xl font-black tracking-tight text-gray-950 dark:text-white leading-tight">
+              Important Topics
+            </h1>
+            <p className="text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
+              {selectedSubject ? `${selectedSubject.code || ''} • ${selectedSubject.name}` : 'Select Subject'}
+            </p>
+          </div>
+
+          {selectedSubject && (
+            <button
+              type="button"
+              onClick={handleGenerateTopics}
+              disabled={generating}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-extrabold bg-black dark:bg-white text-white dark:text-black shadow-xs disabled:opacity-50 shrink-0 cursor-pointer"
+            >
+              {generating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{generating ? 'Analyzing...' : 'Analyze AI'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Subject Dropdown + Filter Pills */}
+        <div className="p-3 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-2.5">
+          <div className="flex items-center gap-2">
+            <BookOpen className="w-4 h-4 text-indigo-500 shrink-0" />
+            <select
+              value={selectedSubject?._id || ''}
+              onChange={(e) => {
+                const s = subjects.find((x) => x._id === e.target.value);
+                if (s) setSelectedSubject(s);
+              }}
+              className="flex-1 px-2.5 py-2 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 text-xs font-bold text-gray-900 dark:text-white focus:outline-none truncate"
+            >
+              {subjects.map((s) => (
+                <option key={s._id} value={s._id}>
+                  {s.code} - {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-neutral-900 text-[10px] font-bold">
+            <button
+              type="button"
+              onClick={() => setFilterPriority('all')}
+              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterPriority === 'all'
+                  ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              All ({topics.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterPriority('high')}
+              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterPriority === 'high'
+                  ? 'bg-red-500 text-white shadow-2xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              High ({highPriorityCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterPriority('medium')}
+              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterPriority === 'medium'
+                  ? 'bg-amber-500 text-white shadow-2xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              Med ({mediumPriorityCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilterPriority('low')}
+              className={`py-1.5 rounded-lg transition-all cursor-pointer ${
+                filterPriority === 'low'
+                  ? 'bg-emerald-500 text-white shadow-2xs'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              More ({topics.filter((t) => t.priority === 'low').length})
+            </button>
+          </div>
+        </div>
+
+        {/* Topics Stream */}
+        {loading ? (
+          <LoadingSpinner text="Loading topics..." />
+        ) : filteredTopics.length === 0 ? (
+          <div className="p-7 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-center space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
+              <Star className="w-6 h-6" />
+            </div>
+            <p className="text-xs font-extrabold text-gray-900 dark:text-white">
+              No Topics Analyzed Yet
+            </p>
+            {selectedSubject && (
+              <button
+                type="button"
+                onClick={handleGenerateTopics}
+                disabled={generating}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-black dark:bg-white text-white dark:text-black cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Analyze with AI</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredTopics.map((topic) => {
+              const config = PRIORITY_CONFIG[topic.priority] || PRIORITY_CONFIG.medium;
+              return (
+                <div
+                  key={topic._id}
+                  className="p-4 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-3"
+                >
+                  {/* Top Row: Unit & Priority */}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-gray-400 truncate max-w-[55%]">
+                      {topic.unit || 'Core Unit'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${config.bg}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`} />
+                      {config.label}
+                    </span>
+                  </div>
+
+                  {/* Topic Title */}
+                  <h3 className="text-sm font-extrabold text-gray-950 dark:text-white leading-snug">
+                    {topic.topic_name}
+                  </h3>
+
+                  {/* Compact Metric Strip */}
+                  <div className="flex items-center gap-3 text-[11px] bg-gray-50 dark:bg-neutral-900/70 px-3 py-2 rounded-xl border border-gray-100 dark:border-neutral-800">
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-gray-400 block">Seen</span>
+                      <span className="font-extrabold text-gray-900 dark:text-white">
+                        {topic.historical_appearances > 0 ? `${topic.historical_appearances}x` : '0x'}
+                      </span>
+                    </div>
+                    <div className="h-5 w-px bg-gray-200 dark:bg-neutral-800" />
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[9px] uppercase font-bold text-gray-400 block">Years</span>
+                      <span className="font-bold text-indigo-600 dark:text-indigo-400 truncate block">
+                        {topic.appeared_years?.length > 0 ? topic.appeared_years.join(', ') : 'Syllabus'}
+                      </span>
+                    </div>
+                    <div className="h-5 w-px bg-gray-200 dark:bg-neutral-800" />
+                    <div>
+                      <span className="text-[9px] uppercase font-bold text-gray-400 block">Marks</span>
+                      <span className="font-extrabold text-gray-900 dark:text-white">
+                        {topic.common_marks_pattern || '10M'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Short Why Important */}
+                  {topic.why_important && (
+                    <p className="text-[11px] text-gray-600 dark:text-gray-300 line-clamp-2 leading-relaxed">
+                      {topic.why_important}
+                    </p>
+                  )}
+
+                  {/* Learn Action */}
+                  <Link
+                    to={`/mentor?topic=${encodeURIComponent(topic.topic_name)}&subjectId=${topic.subject_id?._id || selectedSubject?._id}`}
+                    className="w-full inline-flex items-center justify-between py-2.5 px-3.5 rounded-xl text-xs font-extrabold bg-black dark:bg-white text-white dark:text-black active:scale-[0.99] transition-transform"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Learn This Topic
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* =================================================================== */}
+      {/* DESKTOP IMPORTANT TOPICS UI (hidden md:block — Original Layout)     */}
+      {/* =================================================================== */}
+      <div className="hidden md:block space-y-6">
       <PageHeader
         title="Important Exam Topics"
         description="Topics that repeat most frequently in 5-year question papers. Study high-priority topics first for maximum marks."
@@ -341,6 +544,7 @@ export default function Topics() {
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -174,22 +174,11 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Mobile Drawer Backdrop Overlay */}
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs md:hidden animate-in fade-in duration-200"
-          onClick={closeMobileNav}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Main Sidebar (Responsive: Full-Featured Drawer on Mobile, Collapsible on Desktop) */}
+      {/* Main Sidebar (Desktop Only — Mobile uses Native Bottom Nav & Context Sheet) */}
       <aside
         onClick={(e) => e.stopPropagation()}
-        className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col bg-white dark:bg-black border-r border-gray-200 dark:border-neutral-800 transition-all duration-300 ease-in-out shadow-2xl md:shadow-none pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 w-[290px] sm:w-80 max-w-[85vw] no-scrollbar scrollbar-transparent ${
+        className={`hidden md:flex fixed top-0 bottom-0 left-0 z-50 flex-col bg-white dark:bg-black border-r border-gray-200 dark:border-neutral-800 transition-all duration-300 ease-in-out shadow-none pt-0 pb-0 no-scrollbar scrollbar-transparent ${
           sidebarCollapsed ? 'md:w-20' : 'md:w-64'
-        } ${
-          mobileNavOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
         aria-label="Sidebar Navigation"
       >

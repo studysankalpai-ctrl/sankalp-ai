@@ -52,6 +52,7 @@ export default function Settings() {
     semesters,
     setSelectedCourse,
     setSelectedSemester,
+    setAcademicSheetOpen,
   } = useAppStore();
 
   const { isInstallable, isInstalled, promptInstall } = usePwaStore();
@@ -192,7 +193,319 @@ export default function Settings() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8 pb-10 select-none animate-in fade-in duration-200">
+    <div className="select-none animate-in fade-in duration-200">
+      {/* =================================================================== */}
+      {/* MOBILE SETTINGS UI (md:hidden — Clean Native App Grouped Layout)     */}
+      {/* =================================================================== */}
+      <div className="md:hidden space-y-4 pb-4">
+        {/* Compact Header + Live Engine Badge */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <h1 className="text-xl font-black tracking-tight text-gray-950 dark:text-white">
+            Settings
+          </h1>
+          {isAiActive ? (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              AI Active
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Key Needed
+            </span>
+          )}
+        </div>
+
+        {/* 1. AI Engine Credentials Card */}
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                <Key className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-xs font-extrabold text-gray-950 dark:text-white">
+                  Groq AI Key
+                </h2>
+                <p className="text-[10px] text-gray-400">Stored in private browser session</p>
+              </div>
+            </div>
+            <a
+              href="https://console.groq.com/keys"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 dark:bg-neutral-900 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0"
+            >
+              <span>Get Free Key</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </div>
+
+          {/* API Key Input */}
+          <div className="relative">
+            <input
+              type={showKey ? 'text' : 'password'}
+              value={inputKey}
+              onChange={(e) => setInputKey(e.target.value)}
+              placeholder="gsk_..."
+              className="w-full pl-3 pr-10 py-2.5 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 text-xs font-mono text-gray-950 dark:text-white focus:outline-none focus:border-indigo-500"
+            />
+            <button
+              type="button"
+              onClick={() => setShowKey(!showKey)}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-800 dark:hover:text-white cursor-pointer"
+              aria-label={showKey ? 'Hide key' : 'Show key'}
+            >
+              {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+
+          {testStatus && (
+            <div
+              className={`p-2.5 rounded-xl text-[11px] font-semibold flex items-center gap-2 ${
+                testStatus.valid
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                  : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800'
+              }`}
+            >
+              {testStatus.valid ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
+              <span className="truncate">{testStatus.message}</span>
+            </div>
+          )}
+
+          {/* Action Row */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleTestAndSaveKey}
+              disabled={testing || !inputKey.trim() || isAiActive}
+              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                isAiActive
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-black dark:bg-white text-white dark:text-black disabled:opacity-40'
+              }`}
+            >
+              {testing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : isAiActive ? (
+                <CheckCircle2 className="w-3.5 h-3.5" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{testing ? 'Verifying...' : isAiActive ? 'Verified & Active' : 'Save & Activate'}</span>
+            </button>
+
+            {isAiConnected && (
+              <button
+                type="button"
+                onClick={handleRemoveKey}
+                className="p-2.5 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-gray-500 hover:text-red-500 cursor-pointer"
+                title="Remove Key"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          {/* Model Picker */}
+          <div className="pt-2 border-t border-gray-100 dark:border-neutral-800/80 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1">
+              <Cpu className="w-3 h-3 text-indigo-500" /> AI Model
+            </label>
+            <select
+              value={groqModel}
+              onChange={(e) => setGroqModel(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-neutral-800 bg-gray-50 dark:bg-neutral-900 font-semibold text-xs text-gray-900 dark:text-white focus:outline-none cursor-pointer"
+            >
+              {availableModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name || m.id}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <p className="text-[10px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+            <span>Turn off VPN before saving key for fast Groq connection.</span>
+          </p>
+        </div>
+
+        {/* 2. Appearance Segmented Bar (Light | Dark | Auto) */}
+        <div className="p-4 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Palette className="w-4 h-4 text-indigo-500" />
+            <h2 className="text-xs font-extrabold text-gray-950 dark:text-white">
+              App Theme
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTheme('light');
+                toast.success('Light Mode enabled', { id: 'theme-toast' });
+              }}
+              className={`py-2.5 px-2 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                !darkMode && theme !== 'system'
+                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-xs'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              <Sun className="w-4 h-4" />
+              <span className="text-[11px] font-bold">Light</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTheme('dark');
+                toast.success('AMOLED Dark enabled', { id: 'theme-toast' });
+              }}
+              className={`py-2.5 px-2 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                darkMode && theme !== 'system'
+                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-xs'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              <Moon className="w-4 h-4" />
+              <span className="text-[11px] font-bold">Dark</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setTheme('system');
+                toast.success('System Theme enabled', { id: 'theme-toast' });
+              }}
+              className={`py-2.5 px-2 rounded-xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                theme === 'system'
+                  ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-xs'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              <Monitor className="w-4 h-4" />
+              <span className="text-[11px] font-bold">System</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 3. Academic Context, Cache & App Install */}
+        <div className="rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs divide-y divide-gray-100 dark:divide-neutral-800/80 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAcademicSheetOpen(true)}
+            className="w-full p-3.5 flex items-center justify-between gap-3 text-left active:bg-gray-50 dark:active:bg-neutral-900 cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <GraduationCap className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-gray-950 dark:text-white">
+                  Course &amp; Subject
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
+                  {selectedCourse ? `${selectedCourse.code} • ${selectedSubject?.code || selectedSemester?.name || ''}` : 'Select Course'}
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-gray-400 shrink-0" />
+          </button>
+
+          <div className="p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+                <HardDrive className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-gray-950 dark:text-white">
+                  Offline Cache
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Clear cached AI answers
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearCache}
+              disabled={clearingCache}
+              className="px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 shrink-0 flex items-center gap-1 cursor-pointer"
+            >
+              {clearingCache ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+              <span>Clear</span>
+            </button>
+          </div>
+
+          <div className="p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 flex items-center justify-center text-gray-800 dark:text-gray-200 shrink-0">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold text-gray-950 dark:text-white">
+                  SANKALP Mobile App
+                </p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  {isInstalled ? 'Installed on device' : '1-Tap home screen app'}
+                </p>
+              </div>
+            </div>
+            {!isInstalled ? (
+              <button
+                type="button"
+                onClick={promptInstall}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Install
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Active
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 4. Support Compact Card */}
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 flex items-center justify-center text-gray-700 dark:text-gray-300 shrink-0">
+              <Mail className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase text-gray-400">Support</p>
+              <p className="text-xs font-mono font-bold text-gray-900 dark:text-white truncate">
+                study.sankalp.ai@gmail.com
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="p-2 rounded-xl bg-gray-100 dark:bg-neutral-900 text-gray-700 dark:text-gray-300 cursor-pointer"
+              title="Copy Email"
+            >
+              {copiedEmail ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+            <a
+              href="mailto:study.sankalp.ai@gmail.com?subject=SANKALP%20AI%20Enquiry"
+              className="px-3 py-1.5 rounded-xl bg-black dark:bg-white text-white dark:text-black text-[11px] font-bold"
+            >
+              Mail
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* =================================================================== */}
+      {/* DESKTOP SETTINGS UI (hidden md:block — Original Desktop Layout)     */}
+      {/* =================================================================== */}
+      <div className="hidden md:block max-w-4xl mx-auto space-y-6 sm:space-y-8 pb-10">
       {/* 1. Header with Live Status Strip */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 dark:border-neutral-800 pb-5">
         <div>
@@ -632,6 +945,7 @@ export default function Settings() {
             </a>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -5,8 +5,35 @@ import { Loader2 } from 'lucide-react';
 import PwaInstallPrompt from './components/common/PwaInstallPrompt';
 import { usePwaStore } from './store/pwaStore';
 
-// Eagerly loaded for instant 1-frame paint on mobile and desktop
+// Eagerly loaded for instant 1-frame paint on desktop
 import Landing from './pages/Landing';
+
+// Reactive check for mobile viewport or mobile browser (skips landing page on mobile, keeps it on desktop website)
+function useIsMobileViewport() {
+  const checkMobile = () => {
+    if (typeof window === 'undefined') return false;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+  };
+
+  const [isMobile, setIsMobile] = React.useState(checkMobile);
+
+  React.useEffect(() => {
+    const onResize = () => setIsMobile(checkMobile());
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  return isMobile;
+}
+
+// Smart landing: mobile visitors/app users skip Landing directly into Exam Desk (/dashboard)
+function SmartLanding() {
+  const isMobile = useIsMobileViewport();
+  if (isMobile) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <Landing />;
+}
 
 // Lazy load Student App to keep initial landing page bundle ultra-lightweight
 const AppLayout = lazy(() => import('./components/layout/AppLayout'));
@@ -58,6 +85,7 @@ function PageLoader() {
 
 export default function App() {
   const { initPwa } = usePwaStore();
+  const isMobile = useIsMobileViewport();
 
   useEffect(() => {
     initPwa();
@@ -65,9 +93,10 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {/* Toast Notifications */}
+      {/* Toast Notifications (top-center on mobile so it never covers Bottom Nav) */}
       <Toaster
-        position="bottom-right"
+        position={isMobile ? 'top-center' : 'bottom-right'}
+        containerStyle={isMobile ? { top: 64 } : undefined}
         toastOptions={{
           style: {
             background: '#0a0a0a',
@@ -81,8 +110,8 @@ export default function App() {
 
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          {/* Standalone Black & White Landing Page */}
-          <Route path="/" element={<Landing />} />
+          {/* Landing Page — skipped on mobile, redirects straight to app */}
+          <Route path="/" element={<SmartLanding />} />
 
           {/* Student Web App (No student registration/login) */}
           <Route element={<AppLayout />}>

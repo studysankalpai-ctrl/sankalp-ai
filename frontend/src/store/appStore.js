@@ -59,6 +59,7 @@ const useAppStore = create((set, get) => {
     darkMode: localStorage.getItem('sankalp_theme') !== 'light',
     sidebarCollapsed: true, // Default to auto-collapsed
     mobileNavOpen: false,
+    academicSheetOpen: false,
 
     // Bring Your Own Groq Key
     groqApiKey: (() => {
@@ -282,6 +283,7 @@ const useAppStore = create((set, get) => {
 
     toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
     setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
+    setAcademicSheetOpen: (open) => set({ academicSheetOpen: open }),
     setSearchOpen: (open) => set({ searchOpen: open }),
 
     setGroqApiKey: (key) => {
