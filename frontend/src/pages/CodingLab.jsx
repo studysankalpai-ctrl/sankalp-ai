@@ -109,6 +109,7 @@ export default function CodingLab() {
   const [testResults, setTestResults] = useState(null);
   const [selectedTestCaseIndex, setSelectedTestCaseIndex] = useState(0);
   const [isConsoleExpanded, setIsConsoleExpanded] = useState(false);
+  const [isTerminalVisible, setIsTerminalVisible] = useState(false);
 
   // Left Problem Detail active tab ('description', 'submissions', 'ai')
   const [detailTab, setDetailTab] = useState('description');
@@ -216,6 +217,7 @@ export default function CodingLab() {
 
   // Execution lifecycle callbacks from ConsolePanel
   const handleExecutionStart = () => {
+    setIsTerminalVisible(true);
     setIsRunning(true);
     setConsoleTab('console');
     setOutput('');
@@ -259,6 +261,8 @@ export default function CodingLab() {
       return;
     }
 
+    setIsTerminalVisible(true);
+
     if (consolePanelRef.current) {
       const stdinArg =
         typeof overrideStdin === 'string'
@@ -274,6 +278,7 @@ export default function CodingLab() {
 
   // Run a specific Sample Test Case from Test Cases tab
   const handleRunSampleTestCase = (sampleInput) => {
+    setIsTerminalVisible(true);
     setCustomInput(sampleInput);
     if (consolePanelRef.current) {
       consolePanelRef.current.startExecution(sampleInput);
@@ -293,6 +298,7 @@ export default function CodingLab() {
       return;
     }
 
+    setIsTerminalVisible(true);
     setIsSubmitting(true);
     setConsoleTab('testcases');
     setOutput('');
@@ -566,6 +572,26 @@ export default function CodingLab() {
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
 
+          {/* Toggle Terminal Visibility Button */}
+          <button
+            type="button"
+            onClick={() => setIsTerminalVisible(!isTerminalVisible)}
+            title={isTerminalVisible ? 'Hide Terminal (Maximize Editor Space)' : 'Show Terminal Output'}
+            className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer ${
+              isTerminalVisible
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 font-bold'
+                : 'bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-700 dark:text-neutral-300'
+            }`}
+          >
+            <Terminal className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span className="hidden sm:inline">Terminal</span>
+            {error ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+            ) : output ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            ) : null}
+          </button>
+
           {/* Run Code Button */}
           <button
             type="button"
@@ -649,7 +675,7 @@ export default function CodingLab() {
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
                 <span className="text-gray-800 dark:text-neutral-300">
-                  <strong>Online IDE Playground:</strong> Write code in {selectedLanguage.toUpperCase()}, pass inputs directly in the terminal below, and run instantly.
+                  <strong>Online IDE Playground:</strong> Write code in {selectedLanguage.toUpperCase()} and click Run — terminal will automatically open.
                 </span>
               </div>
               <div className="hidden sm:flex items-center gap-3 text-[11px] text-gray-500 dark:text-neutral-500 font-mono">
@@ -673,8 +699,8 @@ export default function CodingLab() {
             />
           </div>
 
-          {/* Bottom Console Panel */}
-          <div className="shrink-0">
+          {/* Bottom Console Panel (Hidden by default, automatically appears on Run) */}
+          <div className={`shrink-0 transition-all duration-200 ${isTerminalVisible ? 'block animate-in slide-in-from-bottom-2 fade-in duration-200' : 'hidden'}`}>
             <ConsolePanel
               ref={consolePanelRef}
               mode={mode}
@@ -695,6 +721,7 @@ export default function CodingLab() {
               isSubmitting={isSubmitting}
               isExpanded={isConsoleExpanded}
               onToggleExpand={() => setIsConsoleExpanded(!isConsoleExpanded)}
+              onClose={() => setIsTerminalVisible(false)}
               code={code}
               language={selectedLanguage}
               studentId={studentId}

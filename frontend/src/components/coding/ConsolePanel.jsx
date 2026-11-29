@@ -15,6 +15,7 @@ import {
   Check,
   RotateCcw,
   HelpCircle,
+  X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -53,6 +54,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     onExecutionSuccess,
     onExecutionError,
     onClearTerminal,
+    onClose,
   },
   ref
 ) {
@@ -550,6 +552,17 @@ const ConsolePanel = forwardRef(function ConsolePanel(
           >
             {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              title="Close Terminal"
+              className="p-1 rounded text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
