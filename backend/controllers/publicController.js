@@ -12,7 +12,7 @@ const SubjectAnalysis = require('../models/SubjectAnalysis');
 const ExtractedQuestion = require('../models/ExtractedQuestion');
 const Book = require('../models/Book');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
-const { streamFromGridFS, resolveLocalFilePath, existsInGridFS } = require('../services/storageService');
+const { streamFromGridFS, getGridFSFileInfo, resolveLocalFilePath, existsInGridFS } = require('../services/storageService');
 
 // High-speed in-memory cache for instant switching
 let academicTreeCache = null;
@@ -546,51 +546,137 @@ const getFileDetail = async (req, res, next) => {
   }
 };
 
+const parseByteRange = (rangeHeader, totalSize) => {
+  if (!rangeHeader || typeof rangeHeader !== 'string' || !totalSize || totalSize <= 0) return null;
+  if (!rangeHeader.toLowerCase().startsWith('bytes=')) return null;
+  const firstSpec = rangeHeader.slice(6).split(',')[0].trim();
+  const dashIdx = firstSpec.indexOf('-');
+  if (dashIdx === -1) return 'invalid';
+
+  const startStr = firstSpec.slice(0, dashIdx).trim();
+  const endStr = firstSpec.slice(dashIdx + 1).trim();
+
+  let start;
+  let end;
+  if (!startStr) {
+    const suffixLen = parseInt(endStr, 10);
+    if (Number.isNaN(suffixLen) || suffixLen <= 0) return 'invalid';
+    start = Math.max(0, totalSize - suffixLen);
+    end = totalSize - 1;
+  } else {
+    start = parseInt(startStr, 10);
+    end = endStr ? Math.min(totalSize - 1, parseInt(endStr, 10)) : totalSize - 1;
+  }
+
+  if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start >= totalSize || start > end) {
+    return 'invalid';
+  }
+  return { start, end };
+};
+
+const pipePdfStream = ({ req, res, totalSize, filename, createStream }) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(filename || 'document.pdf')}"`);
+
+  const attachAndPipe = (start, end) => {
+    const stream = createStream(start, end);
+    res.on('close', () => {
+      if (!res.writableEnded && typeof stream.destroy === 'function') {
+        stream.destroy();
+      }
+    });
+    stream.on('error', (err) => {
+      console.warn('[PDF Stream error]:', err.message);
+      if (!res.headersSent) return errorResponse(res, 'PDF stream error from storage server', 500);
+      res.destroy(err);
+    });
+    return stream.pipe(res);
+  };
+
+  if (typeof totalSize !== 'number' || totalSize <= 0) {
+    if (req.method === 'HEAD') return res.status(200).end();
+    return attachAndPipe();
+  }
+
+  const range = parseByteRange(req.headers.range, totalSize);
+  if (range === 'invalid') {
+    res.setHeader('Content-Range', `bytes */${totalSize}`);
+    return res.status(416).end();
+  }
+
+  if (range) {
+    const chunkSize = range.end - range.start + 1;
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${totalSize}`);
+    res.setHeader('Content-Length', chunkSize);
+    if (req.method === 'HEAD') return res.end();
+    return attachAndPipe(range.start, range.end);
+  }
+
+  res.status(200);
+  res.setHeader('Content-Length', totalSize);
+  if (req.method === 'HEAD') return res.end();
+  return attachAndPipe();
+};
+
 // GET /api/public/files/:id/view
 const viewFileInline = async (req, res, next) => {
   try {
-    const file = await resolveFileRecord(req.params.id);
-    if (!file) return errorResponse(res, 'File record not found', 404);
-
     res.removeHeader('X-Frame-Options');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type, Accept');
+    res.setHeader('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Range, Content-Length');
+    res.setHeader('Accept-Ranges', 'bytes');
+
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
+
+    const file = await resolveFileRecord(req.params.id);
+    if (!file) return errorResponse(res, 'File record not found', 404);
 
     // 1. Direct Cloudinary redirect if available (fastest, CDN powered)
     if (file.cloudinary_url && file.cloudinary_url.startsWith('http')) {
       return res.redirect(file.cloudinary_url);
     }
 
-    res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.original_filename || 'document.pdf')}"`);
-
-    // 2. Stream from GridFS if available
+    // 2. Stream from GridFS if available (supports HTTP 206 Range chunks for fast large PDFs)
     if (file.gridfs_id) {
       try {
-        const stream = streamFromGridFS(file.gridfs_id);
-        stream.on('error', (err) => {
-          console.warn('[GridFS Stream warning]:', err.message);
-          if (!res.headersSent) {
-            const subfolder = file.type === 'book' ? 'books' : file.type === 'paper' ? 'papers' : file.type === 'syllabus' ? 'syllabus' : '';
-            const diskPath = resolveLocalFilePath(file.storage_path, subfolder);
-            if (diskPath && fs.existsSync(diskPath)) {
-              return fs.createReadStream(diskPath).pipe(res);
-            }
-            return errorResponse(res, 'PDF stream error from storage server', 500);
-          }
-        });
-        return stream.pipe(res);
+        const gfsInfo = await getGridFSFileInfo(file.gridfs_id);
+        if (gfsInfo && typeof gfsInfo.length === 'number') {
+          return pipePdfStream({
+            req,
+            res,
+            totalSize: gfsInfo.length,
+            filename: file.original_filename,
+            createStream: (start, end) =>
+              start !== undefined
+                ? streamFromGridFS(file.gridfs_id, { start, end: end + 1 })
+                : streamFromGridFS(file.gridfs_id),
+          });
+        }
       } catch (gridFsErr) {
         console.warn('[GridFS unavailable, trying local disk]:', gridFsErr.message);
       }
     }
 
-    // 3. Check flexible local disk path
+    // 3. Check flexible local disk path (also supports HTTP 206 Range chunks)
     const subfolder = file.type === 'book' ? 'books' : file.type === 'paper' ? 'papers' : file.type === 'syllabus' ? 'syllabus' : '';
     const resolvedDiskPath = resolveLocalFilePath(file.storage_path, subfolder);
     if (resolvedDiskPath && fs.existsSync(resolvedDiskPath)) {
-      return fs.createReadStream(resolvedDiskPath).pipe(res);
+      const stat = fs.statSync(resolvedDiskPath);
+      return pipePdfStream({
+        req,
+        res,
+        totalSize: stat.size,
+        filename: file.original_filename,
+        createStream: (start, end) =>
+          start !== undefined
+            ? fs.createReadStream(resolvedDiskPath, { start, end })
+            : fs.createReadStream(resolvedDiskPath),
+      });
     }
 
     return errorResponse(res, 'PDF file not available on storage server', 404);

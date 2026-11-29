@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
@@ -8,6 +8,7 @@ import {
   Maximize2,
   ZoomIn,
   ZoomOut,
+  RotateCw,
   Sparkles,
   ChevronLeft,
   ChevronRight,
@@ -29,8 +30,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { publicApi, aiApi } from '../lib/api';
+import { API_BASE } from '../lib/constants';
 import useAppStore from '../store/appStore';
 import LoadingSpinner from '../components/common/LoadingSpinner';
+import PdfCanvasViewer from '../components/common/PdfCanvasViewer';
 import MasterPaperModal from '../components/exam/MasterPaperModal';
 import MarkdownRenderer from '../components/common/MarkdownRenderer';
 import toast from 'react-hot-toast';
@@ -57,6 +60,10 @@ export default function PdfViewerPage() {
   const [selectedActionTitle, setSelectedActionTitle] = useState('');
   const [customQuestionInput, setCustomQuestionInput] = useState('');
   const [zoomLevel, setZoomLevel] = useState(100);
+  const [rotation, setRotation] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const navigate = useNavigate();
 
   // Dedicated Answer Store for this opened PDF
   const [answers, setAnswers] = useState(() => {
@@ -82,7 +89,7 @@ export default function PdfViewerPage() {
   const [masterPaperModalOpen, setMasterPaperModalOpen] = useState(false);
   const [generatingMasterPaper, setGeneratingMasterPaper] = useState(false);
 
-  const iframeRef = useRef(null);
+  const pdfViewerRef = useRef(null);
   const answerBoxRef = useRef(null);
 
   // Current active answer object
@@ -128,20 +135,40 @@ export default function PdfViewerPage() {
       }
     }
     if (fileId) {
+      setZoomLevel(100);
+      setRotation(0);
+      setCurrentPage(1);
+      setTotalPages(0);
       loadFileInfo();
     }
   }, [fileId]);
 
+  const handleJumpPage = (nextPage) => {
+    if (!totalPages) return;
+    const target = Math.max(1, Math.min(totalPages, nextPage));
+    setCurrentPage(target);
+    pdfViewerRef.current?.scrollToPage?.(target);
+  };
+
   const handlePrint = () => {
-    if (iframeRef.current) {
-      try {
-        iframeRef.current.contentWindow.print();
-      } catch {
-        window.print();
+    if (pdfViewUrl) {
+      const printWin = window.open(pdfViewUrl, '_blank', 'noopener,noreferrer');
+      if (printWin) {
+        printWin.addEventListener(
+          'load',
+          () => {
+            try {
+              printWin.print();
+            } catch {
+              // ignore cross-origin print restriction
+            }
+          },
+          { once: true }
+        );
+        return;
       }
-    } else {
-      window.print();
     }
+    window.print();
   };
 
   const handleFullscreen = () => {
@@ -294,9 +321,9 @@ Answer directly with deep, textbook-grade clarity and structure:
 
   if (loading) return <LoadingSpinner text="Opening academic document..." fullPage />;
 
-  // Direct Cloudinary CDN URL if available, otherwise proxy through backend view endpoint
-  const pdfViewUrl = file?.cloudinary_url || (file ? `/api/public/files/${file._id}/view` : '');
-  const pdfDownloadUrl = file?.cloudinary_url || (file ? `/api/public/files/${file._id}/download` : '');
+  // Direct Cloudinary CDN URL if available, otherwise stream via API backend (supports Range 206)
+  const pdfViewUrl = file?.cloudinary_url || (file ? `${API_BASE}/public/files/${file._id}/view` : '');
+  const pdfDownloadUrl = file?.cloudinary_url || (file ? `${API_BASE}/public/files/${file._id}/download` : '');
 
   return (
     <div
@@ -360,9 +387,36 @@ Answer directly with deep, textbook-grade clarity and structure:
             </button>
           </div>
 
-          {/* Desktop Centered Zoom Controls */}
+          {/* Desktop Centered Page, Zoom & Rotate Controls */}
           <div className="hidden md:flex items-center gap-1 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700/80 rounded-xl p-1 text-xs text-gray-600 dark:text-gray-300 shadow-2xs">
+            {totalPages > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleJumpPage(currentPage - 1)}
+                  disabled={currentPage <= 1}
+                  className="p-1 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-35 transition-colors"
+                  title="Previous Page"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="px-1.5 text-[11px] font-mono font-semibold tabular-nums">
+                  {currentPage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleJumpPage(currentPage + 1)}
+                  disabled={currentPage >= totalPages}
+                  className="p-1 rounded-lg hover:bg-white dark:hover:bg-gray-700 disabled:opacity-35 transition-colors"
+                  title="Next Page"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+                <span className="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-0.5" />
+              </>
+            )}
             <button
+              type="button"
               onClick={() => setZoomLevel((z) => Math.max(50, z - 15))}
               className="p-1 rounded-lg hover:bg-white dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-300"
               title="Zoom Out"
@@ -370,18 +424,29 @@ Answer directly with deep, textbook-grade clarity and structure:
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
+              type="button"
               onClick={() => setZoomLevel(100)}
-              className="px-1.5 py-0.5 rounded-md hover:bg-white dark:hover:bg-gray-700 text-[11px] font-mono font-bold transition-colors cursor-pointer"
+              className="px-1.5 py-0.5 rounded-md hover:bg-white dark:hover:bg-gray-700 text-[11px] font-mono font-bold transition-colors cursor-pointer tabular-nums"
               title="Click to reset zoom to 100%"
             >
               {zoomLevel}%
             </button>
             <button
-              onClick={() => setZoomLevel((z) => Math.min(200, z + 15))}
+              type="button"
+              onClick={() => setZoomLevel((z) => Math.min(250, z + 15))}
               className="p-1 rounded-lg hover:bg-white dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-300"
               title="Zoom In"
             >
               <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-0.5" />
+            <button
+              type="button"
+              onClick={() => setRotation((r) => (r + 90) % 360)}
+              className="p-1 rounded-lg hover:bg-white dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-300"
+              title="Rotate PDF 90°"
+            >
+              <RotateCw className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -471,28 +536,109 @@ Answer directly with deep, textbook-grade clarity and structure:
             mobileView === 'ai' ? 'hidden md:flex' : 'flex'
           }`}
         >
-          {pdfViewUrl ? (
-            <div className="w-full h-full flex-1 min-h-0 rounded-xl sm:rounded-2xl overflow-auto shadow-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 relative flex flex-col">
-              <div
-                style={{
-                  width: `${zoomLevel}%`,
-                  height: `${Math.max(100, zoomLevel)}%`,
-                  minWidth: '100%',
-                  minHeight: '100%',
-                  margin: '0 auto',
-                  transition: 'width 0.15s ease, height 0.15s ease',
-                }}
-                className="flex-1 min-h-0 w-full h-full flex flex-col"
-              >
-                <iframe
-                  ref={iframeRef}
-                  src={`${pdfViewUrl}#toolbar=1&navpanes=0&view=FitH`}
-                  className="w-full h-full flex-1 min-h-full block rounded-xl sm:rounded-2xl border-0 bg-white"
-                  style={{ width: '100%', height: '100%', minHeight: '100%', border: 'none' }}
-                  title={file?.title || file?.original_filename || 'Academic Document'}
-                />
+          {pdfViewUrl && (
+            <div className="flex md:hidden items-center justify-between gap-1.5 px-2 py-1.5 mb-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shrink-0 shadow-2xs">
+              {/* Mobile Page Nav */}
+              <div className="flex items-center gap-0.5 text-gray-700 dark:text-gray-200">
+                <button
+                  type="button"
+                  onClick={() => handleJumpPage(currentPage - 1)}
+                  disabled={!totalPages || currentPage <= 1}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-35 transition-colors"
+                  title="Previous Page"
+                  aria-label="Previous Page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="px-1 text-[11px] font-mono font-bold tabular-nums min-w-[44px] text-center">
+                  {totalPages > 0 ? `${currentPage}/${totalPages}` : '--'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleJumpPage(currentPage + 1)}
+                  disabled={!totalPages || currentPage >= totalPages}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-35 transition-colors"
+                  title="Next Page"
+                  aria-label="Next Page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Mobile Zoom, Rotate & Full Tab */}
+              <div className="flex items-center gap-0.5 text-gray-700 dark:text-gray-200">
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel((z) => Math.max(50, z - 15))}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  title="Zoom Out"
+                  aria-label="Zoom Out"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel(100)}
+                  className="px-1.5 py-1 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800 text-[11px] font-mono font-bold tabular-nums"
+                  title="Reset Zoom to 100%"
+                >
+                  {zoomLevel}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomLevel((z) => Math.min(250, z + 15))}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  title="Zoom In"
+                  aria-label="Zoom In"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRotation((r) => (r + 90) % 360)}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  title="Rotate 90°"
+                  aria-label="Rotate PDF"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleFullscreen}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  title="Fullscreen"
+                  aria-label="Toggle Fullscreen"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                </button>
+                <a
+                  href={pdfViewUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  title="Open PDF in Full Tab"
+                  aria-label="Open PDF in Full Tab"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
               </div>
             </div>
+          )}
+
+          {pdfViewUrl ? (
+            <PdfCanvasViewer
+              ref={pdfViewerRef}
+              pdfUrl={pdfViewUrl}
+              fallbackUrl={pdfViewUrl}
+              downloadUrl={pdfDownloadUrl}
+              title={file?.title || file?.original_filename || 'Academic Document'}
+              zoom={zoomLevel}
+              onZoomChange={setZoomLevel}
+              rotation={rotation}
+              onPageChange={setCurrentPage}
+              onDocumentLoad={setTotalPages}
+              onBack={() => navigate('/library')}
+            />
           ) : (
             <div className="flex flex-col items-center justify-center h-full p-6 sm:p-8 text-center text-gray-400">
               <FileQuestion className="w-12 h-12 text-gray-300 dark:text-gray-700 mb-3" />

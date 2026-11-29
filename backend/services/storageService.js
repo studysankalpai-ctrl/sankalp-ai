@@ -50,28 +50,45 @@ const uploadToGridFS = (filePath, filename, contentType = 'application/pdf') => 
 };
 
 /**
- * Stream a file from GridFS by ID
+ * Stream a file from GridFS by ID (supports optional { start, end } byte range where end is exclusive)
  */
-const streamFromGridFS = (gridfsId) => {
+const streamFromGridFS = (gridfsId, options = {}) => {
   const bucket = getGridFSBucket();
   if (!bucket) throw new Error('GridFS bucket not available');
   const objectId = typeof gridfsId === 'string' ? new mongoose.Types.ObjectId(gridfsId) : gridfsId;
-  return bucket.openDownloadStream(objectId);
+  const streamOpts = {};
+  if (typeof options.start === 'number' && options.start >= 0) {
+    streamOpts.start = options.start;
+  }
+  if (typeof options.end === 'number' && options.end >= 0) {
+    streamOpts.end = options.end;
+  }
+  return Object.keys(streamOpts).length > 0
+    ? bucket.openDownloadStream(objectId, streamOpts)
+    : bucket.openDownloadStream(objectId);
+};
+
+/**
+ * Fetch GridFS file metadata (length, contentType, filename, etc.)
+ */
+const getGridFSFileInfo = async (gridfsId) => {
+  try {
+    const bucket = getGridFSBucket();
+    if (!bucket || !gridfsId) return null;
+    const objectId = typeof gridfsId === 'string' ? new mongoose.Types.ObjectId(gridfsId) : gridfsId;
+    const files = await bucket.find({ _id: objectId }).limit(1).toArray();
+    return files && files.length > 0 ? files[0] : null;
+  } catch (err) {
+    return null;
+  }
 };
 
 /**
  * Check if a file exists in GridFS
  */
 const existsInGridFS = async (gridfsId) => {
-  try {
-    const bucket = getGridFSBucket();
-    if (!bucket || !gridfsId) return false;
-    const objectId = typeof gridfsId === 'string' ? new mongoose.Types.ObjectId(gridfsId) : gridfsId;
-    const files = await bucket.find({ _id: objectId }).limit(1).toArray();
-    return files && files.length > 0;
-  } catch (err) {
-    return false;
-  }
+  const file = await getGridFSFileInfo(gridfsId);
+  return Boolean(file);
 };
 
 /**
@@ -123,6 +140,7 @@ module.exports = {
   getGridFSBucket,
   uploadToGridFS,
   streamFromGridFS,
+  getGridFSFileInfo,
   existsInGridFS,
   resolveLocalFilePath,
 };
