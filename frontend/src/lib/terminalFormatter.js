@@ -5,11 +5,91 @@
  */
 
 /**
- * Checks if code contains input statements
+ * Removes line (// or #) and block (/* ... *\/) comments so comments never trigger fake input prompts
+ */
+function stripCodeComments(code = '', language = '') {
+  if (!code) return '';
+  if (language === 'python') {
+    return code.replace(/#.*$/gm, '');
+  }
+  return code
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+}
+
+/**
+ * Extracts a brace-balanced { ... } loop block, or a single statement for braceless loops
+ */
+function extractLoopBlock(lines, startIdx) {
+  const firstLine = lines[startIdx] || '';
+  // Find end of `for (...)` header using paren depth so we inspect body syntax accurately
+  let afterForHeader = firstLine;
+  const forIdx = firstLine.indexOf('for');
+  if (forIdx !== -1) {
+    const openParen = firstLine.indexOf('(', forIdx);
+    if (openParen !== -1) {
+      let depth = 0;
+      for (let idx = openParen; idx < firstLine.length; idx++) {
+        if (firstLine[idx] === '(') depth++;
+        else if (firstLine[idx] === ')') {
+          depth--;
+          if (depth === 0) {
+            afterForHeader = firstLine.slice(idx + 1);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const trimmedAfter = afterForHeader.trim();
+  // Single-line braceless loop on same line: e.g. `for (int i = 0; i < 5; i++) printf("%d", i);`
+  if (trimmedAfter && !trimmedAfter.startsWith('{') && trimmedAfter.includes(';')) {
+    return { loopBody: afterForHeader + '\n', endIndex: startIdx };
+  }
+
+  // Next line starts without `{` -> single-statement braceless loop
+  const nextNonEmpty = lines[startIdx + 1]?.trim() || '';
+  if (!trimmedAfter.includes('{') && nextNonEmpty && !nextNonEmpty.startsWith('{')) {
+    return {
+      loopBody: `${afterForHeader}\n${lines[startIdx + 1]}\n`,
+      endIndex: startIdx + 1,
+    };
+  }
+
+  // Brace-balanced loop body
+  let loopBody = '';
+  let braceDepth = 0;
+  let foundStart = false;
+  let endIndex = startIdx;
+
+  for (let j = startIdx; j < lines.length; j++) {
+    const l = lines[j];
+    for (const char of l) {
+      if (char === '{') {
+        braceDepth++;
+        foundStart = true;
+      } else if (char === '}') {
+        braceDepth--;
+      }
+    }
+    loopBody += l + '\n';
+    endIndex = j;
+    if (foundStart && braceDepth === 0) {
+      break;
+    }
+  }
+
+  return { loopBody, endIndex };
+}
+
+/**
+ * Checks if code contains input statements (ignoring comments)
  */
 export function codeExpectsInput(code = '', language = '') {
-  if (!code) return false;
-  return /(?:scanf\s*\(|cin\s*>>|getchar\s*\(|gets\s*\(|fgets\s*\(|readline|readLine|\.next(?:Line|Int|Double|Float|Long|Byte|Short|Boolean)?\s*\(|input\s*\(|sys\.stdin)/i.test(code);
+  const clean = stripCodeComments(code, language);
+  if (!clean) return false;
+  return /(?:scanf\s*\(|cin\s*>>|getchar\s*\(|gets\s*\(|fgets\s*\(|readline|readLine|\.next(?:Line|Int|Double|Float|Long|Byte|Short|Boolean)?\s*\(|input\s*\(|sys\.stdin)/i.test(clean);
 }
 
 /**
@@ -19,10 +99,11 @@ export function codeExpectsInput(code = '', language = '') {
 export function analyzeCodeInputs(code = '', language = 'c') {
   if (!code) return { expectedCount: 0, prompts: [], dynamicLoop: null };
 
+  const cleanCode = stripCodeComments(code, language);
   const prompts = [];
   let expectedCount = 0;
   let dynamicLoop = null;
-  const lines = code.split('\n');
+  const lines = cleanCode.split('\n');
 
   if (language === 'java') {
     let currentPrompt = '';
@@ -39,25 +120,12 @@ export function analyzeCodeInputs(code = '', language = 'c') {
         const endStr = loopMatch[4];
         const isConst = /^\d+$/.test(endStr);
 
-        let loopBody = '';
-        let braceDepth = 0;
-        let foundStart = false;
+        const { loopBody, endIndex } = extractLoopBlock(lines, i);
+        i = endIndex;
 
-        for (let j = i; j < lines.length; j++) {
-          const l = lines[j];
-          for (const char of l) {
-            if (char === '{') {
-              braceDepth++;
-              foundStart = true;
-            } else if (char === '}') {
-              braceDepth--;
-            }
-          }
-          loopBody += l + '\n';
-          if (foundStart && braceDepth === 0) {
-            i = j;
-            break;
-          }
+        const innerInputMatches = loopBody.match(/(?:\b[a-zA-Z_]\w*\.next(?:Line|Int|Double|Float|Long|Byte|Short|Boolean)?|readLine)\s*\(/g);
+        if (!innerInputMatches || innerInputMatches.length === 0) {
+          continue; // Loop has no keyboard input statements (output/compute loop only)
         }
 
         const innerPrintMatch = loopBody.match(/System\.out\.print(?:ln)?\s*\(\s*["']([^"']*)["'](?:\s*\+\s*([a-zA-Z_]\w*)\s*\+\s*["']([^"']*)["'])?/);
@@ -73,8 +141,7 @@ export function analyzeCodeInputs(code = '', language = 'c') {
           }
         }
 
-        const innerInputMatches = loopBody.match(/\b(?:sc|scanner)\.next(?:Line|Int|Double|Float|Long|Byte|Short)?\s*\(/gi);
-        const inputsPerIter = innerInputMatches ? innerInputMatches.length : 1;
+        const inputsPerIter = innerInputMatches.length;
 
         if (isConst) {
           const end = parseInt(endStr, 10);
@@ -112,7 +179,7 @@ export function analyzeCodeInputs(code = '', language = 'c') {
       }
 
       // Check input statement outside loop:
-      const inputMatch = line.match(/\b(?:sc|scanner)\.next(?:Line|Int|Double|Float|Long|Byte|Short)?\s*\(/i);
+      const inputMatch = line.match(/\b(?:sc|scanner|in|input|br|reader)\.(?:next(?:Line|Int|Double|Float|Long|Byte|Short|Boolean)?|readLine)\s*\(/i);
       if (inputMatch) {
         expectedCount++;
         if (currentPrompt) {
@@ -136,39 +203,29 @@ export function analyzeCodeInputs(code = '', language = 'c') {
         const endStr = loopMatch[4];
         const isConst = /^\d+$/.test(endStr);
 
-        let loopBody = '';
-        let braceDepth = 0;
-        let foundStart = false;
+        const { loopBody, endIndex } = extractLoopBlock(lines, i);
+        i = endIndex;
 
-        for (let j = i; j < lines.length; j++) {
-          const l = lines[j];
-          for (const char of l) {
-            if (char === '{') {
-              braceDepth++;
-              foundStart = true;
-            } else if (char === '}') {
-              braceDepth--;
-            }
-          }
-          loopBody += l + '\n';
-          if (foundStart && braceDepth === 0) {
-            i = j;
-            break;
-          }
-        }
-
-        const innerPrintMatch = loopBody.match(/(?:printf|cout\s*<<)\s*\(?\s*["']([^"']*)["']/);
-        let basePrompt = innerPrintMatch ? innerPrintMatch[1].replace(/%d/g, '').replace(/\\n/g, '').trim() : '';
-
-        let inputsPerIter = 1;
+        let inputsPerIter = 0;
         const scanfMatch = loopBody.match(/scanf\s*\(\s*["']([^"']*)["']/);
         if (scanfMatch) {
           const specs = scanfMatch[1].match(/%[a-zA-Z]/g);
-          if (specs) inputsPerIter = specs.length;
+          inputsPerIter = specs ? specs.length : 1;
         } else {
           const cinMatch = loopBody.match(/>>\s*[a-zA-Z0-9_\[\]]+/g);
-          if (cinMatch) inputsPerIter = cinMatch.length;
+          if (cinMatch) {
+            inputsPerIter = cinMatch.length;
+          } else if (/(?:getchar|gets|fgets)\s*\(/.test(loopBody)) {
+            inputsPerIter = 1;
+          }
         }
+
+        if (inputsPerIter === 0) {
+          continue; // Pure output / compute loop — never prompt user for input
+        }
+
+        const innerPrintMatch = loopBody.match(/(?:printf|cout\s*<<)\s*\(?\s*["']([^"']*)["']/);
+        let basePrompt = innerPrintMatch ? innerPrintMatch[1].replace(/%[a-zA-Z]/g, '').replace(/\\n/g, '').trim() : '';
 
         if (isConst) {
           const end = parseInt(endStr, 10);

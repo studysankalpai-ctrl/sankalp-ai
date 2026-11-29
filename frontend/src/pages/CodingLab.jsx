@@ -26,10 +26,13 @@ import CodeEditor from '../components/coding/CodeEditor';
 import ConsolePanel from '../components/coding/ConsolePanel';
 import ProblemDetail from '../components/coding/ProblemDetail';
 import ProblemListModal from '../components/coding/ProblemListModal';
+import LearningLessonPanel from '../components/coding/LearningLessonPanel';
+import LessonListModal from '../components/coding/LessonListModal';
 import CodingStatsModal from '../components/coding/CodingStatsModal';
 import AiAssistantPanel from '../components/coding/AiAssistantPanel';
 
 import { codingApi } from '../lib/api';
+import { getLessonsForLanguage } from '../data/lessons';
 import { getStudentId } from '../lib/studentIdentity';
 import useAppStore from '../store/appStore';
 
@@ -84,8 +87,9 @@ export default function CodingLab() {
 
   const studentId = useMemo(() => getStudentId(), []);
 
-  // UI Modes: 'playground' (Default: Full IDE Online Playground) vs 'dsa' (Split screen problem + editor)
+  // UI Modes: 'playground' (Free IDE) | 'learn' (Interactive Language Lessons) | 'dsa' (DSA Practice Lab)
   const [mode, setMode] = useState('playground');
+  const [mobileWorkspaceTab, setMobileWorkspaceTab] = useState('panel'); // 'panel' | 'editor' on < lg screens
 
   // Languages & Problems state (Remembers last selected language, defaults to C)
   const [selectedLanguage, setSelectedLanguage] = useState(() => {
@@ -120,14 +124,40 @@ export default function CodingLab() {
 
   // Modals state
   const [isProblemListOpen, setIsProblemListOpen] = useState(false);
+  const [isLessonListOpen, setIsLessonListOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
+
+  // Language Learning Lessons State
+  const currentLessonTrack = useMemo(() => getLessonsForLanguage(selectedLanguage), [selectedLanguage]);
+  const [lessonIndexByLang, setLessonIndexByLang] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('sankalp_lesson_idx_by_lang') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const [completedLessonIds, setCompletedLessonIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('sankalp_completed_coding_lessons') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [aiLessonContextTitle, setAiLessonContextTitle] = useState(null);
+
+  const activeLessonIndex = Math.min(
+    Math.max(0, lessonIndexByLang[selectedLanguage] || 0),
+    Math.max(0, (currentLessonTrack?.lessons?.length || 1) - 1)
+  );
+  const activeLesson = currentLessonTrack?.lessons?.[activeLessonIndex] || null;
 
   // Progress state
   const [progress, setProgress] = useState(null);
 
   const containerRef = useRef(null);
   const consolePanelRef = useRef(null);
+  const pendingAutoRunRef = useRef(false);
 
   // Load initial problems and student progress
   useEffect(() => {
@@ -186,6 +216,14 @@ export default function CodingLab() {
       return;
     }
 
+    if (mode === 'learn') {
+      if (activeLesson) {
+        const savedLessonCode = localStorage.getItem(`sankalp_draft_lesson_${activeLesson.id}`);
+        setCode(savedLessonCode || activeLesson.exampleCode || PLAYGROUND_STARTERS[selectedLanguage] || '');
+      }
+      return;
+    }
+
     if (!currentProblem) return;
 
     // Check localStorage cache or problem templates
@@ -203,13 +241,23 @@ export default function CodingLab() {
         '';
       setCode(starter);
     }
-  }, [currentProblem?._id, selectedLanguage, mode]);
+  }, [currentProblem?._id, selectedLanguage, mode, activeLesson?.id]);
+
+  // Execute queued auto-run right after React updates `code` & passes it to ConsolePanel
+  useEffect(() => {
+    if (pendingAutoRunRef.current) {
+      pendingAutoRunRef.current = false;
+      handleRunCode();
+    }
+  }, [code]);
 
   // Handle Code Change
   const handleCodeChange = (newCode) => {
     setCode(newCode);
     if (mode === 'playground') {
       localStorage.setItem(`sankalp_draft_playground_${selectedLanguage}`, newCode);
+    } else if (mode === 'learn' && activeLesson?.id) {
+      localStorage.setItem(`sankalp_draft_lesson_${activeLesson.id}`, newCode);
     } else if (currentProblem?._id) {
       localStorage.setItem(`sankalp_draft_${currentProblem._id}_${selectedLanguage}`, newCode);
     }
@@ -373,10 +421,14 @@ export default function CodingLab() {
           ? currentProblem?.starterTemplates?.[selectedLanguage] ||
             currentProblem?.starter_templates?.[selectedLanguage] ||
             PLAYGROUND_STARTERS[selectedLanguage]
+          : mode === 'learn'
+          ? activeLesson?.exampleCode || PLAYGROUND_STARTERS[selectedLanguage]
           : PLAYGROUND_STARTERS[selectedLanguage];
       setCode(starter || '');
       if (mode === 'playground') {
         localStorage.removeItem(`sankalp_draft_playground_${selectedLanguage}`);
+      } else if (mode === 'learn' && activeLesson?.id) {
+        localStorage.removeItem(`sankalp_draft_lesson_${activeLesson.id}`);
       } else if (currentProblem?._id) {
         localStorage.removeItem(`sankalp_draft_${currentProblem._id}_${selectedLanguage}`);
       }
@@ -427,8 +479,61 @@ export default function CodingLab() {
       setDetailTab('ai');
       toast('AI Coding Mentor opened on the left panel', { icon: '🤖' });
     } else {
+      setAiLessonContextTitle(mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null);
       setIsAiModalOpen(true);
     }
+  };
+
+  // Learning Lessons Helpers
+  const handleSelectLessonIndex = (newIdx) => {
+    const clamped = Math.min(Math.max(0, newIdx), Math.max(0, (currentLessonTrack?.lessons?.length || 1) - 1));
+    setLessonIndexByLang((prev) => {
+      const next = { ...prev, [selectedLanguage]: clamped };
+      localStorage.setItem('sankalp_lesson_idx_by_lang', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const handleToggleLessonComplete = (lessonId) => {
+    setCompletedLessonIds((prev) => {
+      const exists = prev.includes(lessonId);
+      const next = exists ? prev.filter((id) => id !== lessonId) : [...prev, lessonId];
+      localStorage.setItem('sankalp_completed_coding_lessons', JSON.stringify(next));
+      toast.success(exists ? 'Removed from completed lessons' : 'Lesson marked completed!');
+      return next;
+    });
+  };
+
+  const handleLoadCodeInEditor = (newCode, message = 'Loaded code into editor') => {
+    setCode(newCode);
+    if (mode === 'learn' && activeLesson?.id) {
+      localStorage.setItem(`sankalp_draft_lesson_${activeLesson.id}`, newCode);
+    }
+    setMobileWorkspaceTab('editor');
+    toast.success(message);
+  };
+
+  const handleLoadAndRunCode = (newCode) => {
+    setCode(newCode);
+    if (mode === 'learn' && activeLesson?.id) {
+      localStorage.setItem(`sankalp_draft_lesson_${activeLesson.id}`, newCode);
+    }
+    setMobileWorkspaceTab('editor');
+    setIsTerminalVisible(true);
+    pendingAutoRunRef.current = true;
+  };
+
+  const handleAskLessonAi = (prog) => {
+    if (prog?.starterCode && (!code || !code.trim() || code.trim() === activeLesson?.exampleCode?.trim())) {
+      setCode(prog.starterCode);
+    }
+    const topicSuffix = prog?.title
+      ? ` — ${prog.title}`
+      : ' — Explain Concept Simply (Zero-Code Beginner)';
+    setAiLessonContextTitle(
+      `${currentLessonTrack?.label || selectedLanguage} Lesson: ${activeLesson?.title || ''}${topicSuffix}`
+    );
+    setIsAiModalOpen(true);
   };
 
   const currentStreak = progress?.currentStreak ?? progress?.current_streak ?? 0;
@@ -450,33 +555,69 @@ export default function CodingLab() {
       <header className="bg-white dark:bg-[#0e0e0e] border border-gray-200 dark:border-neutral-800/80 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs dark:shadow-xl shrink-0">
         {/* Left: Mode toggle, Problem Selector, Language Selector */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Mode Switcher: Free Playground (Default) | DSA Practice Lab */}
-          <div className="flex items-center bg-gray-100 dark:bg-[#181818] p-1 rounded-xl border border-gray-200 dark:border-neutral-800 text-xs">
+          {/* Mode Switcher: Free Playground | Learning Lessons | DSA Practice Lab */}
+          <div className="flex items-center bg-gray-100 dark:bg-[#181818] p-1 rounded-xl border border-gray-200 dark:border-neutral-800 text-xs overflow-x-auto no-scrollbar max-w-full">
             <button
               type="button"
               onClick={() => setMode('playground')}
-              className={`px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                 mode === 'playground'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
               <Terminal className="w-3.5 h-3.5" />
-              <span>Free Playground</span>
+              <span className="sm:hidden">Playground</span>
+              <span className="hidden sm:inline">Free Playground</span>
             </button>
             <button
               type="button"
-              onClick={() => setMode('dsa')}
-              className={`px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all ${
+              onClick={() => {
+                setMode('learn');
+                setMobileWorkspaceTab('panel');
+              }}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                mode === 'learn'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Lessons</span>
+              <span className="hidden sm:inline">Learning Lessons</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('dsa');
+                setMobileWorkspaceTab('panel');
+              }}
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
                 mode === 'dsa'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
               }`}
             >
               <Award className="w-3.5 h-3.5" />
-              <span>DSA Practice Lab</span>
+              <span className="sm:hidden">DSA Lab</span>
+              <span className="hidden sm:inline">DSA Practice Lab</span>
             </button>
           </div>
+
+          {/* Lesson Quick Selector (in Learn Mode) */}
+          {mode === 'learn' && (
+            <button
+              type="button"
+              onClick={() => setIsLessonListOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-2 transition-all shadow-2xs cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="max-w-[140px] sm:max-w-[200px] truncate">
+                {activeLesson ? `${activeLesson.number}. ${activeLesson.title}` : 'Browse Lessons'}
+              </span>
+              <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500" />
+            </button>
+          )}
 
           {/* Problem Selector (in DSA Mode) */}
           {mode === 'dsa' && (
@@ -513,12 +654,17 @@ export default function CodingLab() {
             <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
-          {/* Playground AI Mentor Pill */}
-          {mode === 'playground' && (
+          {/* Playground & Learning AI Mentor Pill */}
+          {(mode === 'playground' || mode === 'learn') && (
             <button
               type="button"
-              onClick={() => setIsAiModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700/50 text-xs text-indigo-700 dark:text-indigo-300 font-medium flex items-center gap-1.5 transition-all shadow-2xs"
+              onClick={() => {
+                setAiLessonContextTitle(
+                  mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null
+                );
+                setIsAiModalOpen(true);
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700/50 text-xs text-indigo-700 dark:text-indigo-300 font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
               <span>AI Coding Mentor</span>
@@ -634,13 +780,71 @@ export default function CodingLab() {
         </div>
       </header>
 
+      {/* Mobile Workspace View Switcher (in Learn & DSA modes on < lg screens) */}
+      {(mode === 'learn' || mode === 'dsa') && (
+        <div className="lg:hidden grid grid-cols-2 gap-1 p-1 mb-2 rounded-xl bg-white dark:bg-[#0e0e0e] border border-gray-200 dark:border-neutral-800 text-xs font-bold shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileWorkspaceTab('panel')}
+            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              mobileWorkspaceTab === 'panel'
+                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                : 'text-gray-500 dark:text-neutral-400'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>{mode === 'learn' ? 'Lesson & Programs' : 'Problem Details'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileWorkspaceTab('editor')}
+            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              mobileWorkspaceTab === 'editor'
+                ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
+                : 'text-gray-500 dark:text-neutral-400'
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" />
+            <span>Code &amp; Terminal</span>
+          </button>
+        </div>
+      )}
+
       {/* ============================================================ */}
       {/* MAIN WORKSPACE: SPLIT SCREEN OR FULL IDE                     */}
       {/* ============================================================ */}
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-0 overflow-hidden">
+        {/* LEFT COLUMN: Learning Lessons Panel (in Learn mode) */}
+        {mode === 'learn' && (
+          <div
+            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${
+              mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
+            <LearningLessonPanel
+              languageLabel={currentLessonTrack?.label}
+              trackTitle={currentLessonTrack?.trackTitle}
+              lessons={currentLessonTrack?.lessons || []}
+              activeLesson={activeLesson}
+              activeLessonIndex={activeLessonIndex}
+              completedLessonIds={completedLessonIds}
+              onSelectLessonByIndex={handleSelectLessonIndex}
+              onOpenLessonBrowser={() => setIsLessonListOpen(true)}
+              onToggleLessonComplete={handleToggleLessonComplete}
+              onLoadCodeInEditor={handleLoadCodeInEditor}
+              onLoadAndRunCode={handleLoadAndRunCode}
+              onAskAiTutor={handleAskLessonAi}
+            />
+          </div>
+        )}
+
         {/* LEFT COLUMN: Problem Details & AI Tutor (only in DSA mode) */}
         {mode === 'dsa' && (
-          <div className="lg:col-span-5 h-full flex flex-col min-h-0 overflow-hidden">
+          <div
+            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${
+              mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
             <ProblemDetail
               problem={currentProblem}
               studentId={studentId}
@@ -666,8 +870,12 @@ export default function CodingLab() {
         {/* RIGHT COLUMN: Code Editor + Resizable Console Panel */}
         <div
           className={`${
-            mode === 'dsa' ? 'lg:col-span-7' : 'lg:col-span-12'
-          } h-full flex flex-col min-h-0 gap-2 overflow-hidden`}
+            mode === 'dsa' || mode === 'learn' ? 'lg:col-span-7' : 'lg:col-span-12'
+          } ${
+            (mode === 'dsa' || mode === 'learn') && mobileWorkspaceTab !== 'editor'
+              ? 'hidden lg:flex'
+              : 'flex'
+          } h-full flex-col min-h-0 gap-2 overflow-hidden`}
         >
           {/* Quick Informational Tip for Easy Understanding */}
           {mode === 'playground' && (
@@ -753,13 +961,28 @@ export default function CodingLab() {
         onSelectProblem={handleSelectProblem}
       />
 
+      <LessonListModal
+        isOpen={isLessonListOpen}
+        onClose={() => setIsLessonListOpen(false)}
+        languageLabel={currentLessonTrack?.label}
+        trackTitle={currentLessonTrack?.trackTitle}
+        lessons={currentLessonTrack?.lessons || []}
+        completedLessonIds={completedLessonIds}
+        activeLessonId={activeLesson?.id}
+        onSelectLesson={(lesson) => {
+          const idx = (currentLessonTrack?.lessons || []).findIndex((l) => l.id === lesson.id);
+          if (idx >= 0) handleSelectLessonIndex(idx);
+          setMobileWorkspaceTab('panel');
+        }}
+      />
+
       <CodingStatsModal
         isOpen={isStatsOpen}
         onClose={() => setIsStatsOpen(false)}
         studentId={studentId}
       />
 
-      {/* Playground AI Assistant Slide-over / Modal */}
+      {/* Playground & Learning AI Assistant Slide-over / Modal */}
       {isAiModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 dark:bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
           <div className="relative w-full max-w-2xl h-[80vh] bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-neutral-800 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
@@ -778,8 +1001,8 @@ export default function CodingLab() {
             </div>
             <div className="flex-1 overflow-hidden p-2">
               <AiAssistantPanel
-                problemSlug={currentProblem?.slug || null}
-                problemTitle={currentProblem?.title || null}
+                problemSlug={mode === 'dsa' ? currentProblem?.slug || null : null}
+                problemTitle={mode === 'learn' ? aiLessonContextTitle : mode === 'dsa' ? currentProblem?.title || null : null}
                 language={selectedLanguage}
                 code={code}
                 studentId={studentId}
