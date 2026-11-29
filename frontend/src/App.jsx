@@ -54,6 +54,8 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Guide = lazy(() => import('./pages/Guide'));
 const CodingLab = lazy(() => import('./pages/CodingLab'));
 const BusinessLab = lazy(() => import('./pages/BusinessLab'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsConditions = lazy(() => import('./pages/TermsConditions'));
 
 // Lazy load Admin Portal (zero overhead for regular students & mobile visitors)
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
@@ -112,6 +114,12 @@ export default function App() {
         <Routes>
           {/* Landing Page — skipped on mobile, redirects straight to app */}
           <Route path="/" element={<SmartLanding />} />
+
+          {/* Public & In-App Legal Pages */}
+          <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
+          <Route path="/terms" element={<TermsConditions />} />
+          <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
 
           {/* Student Web App (No student registration/login) */}
           <Route element={<AppLayout />}>

@@ -27,6 +27,7 @@ import {
   ArrowRight,
   BookOpen,
   Zap,
+  FileText,
 } from 'lucide-react';
 import { aiApi } from '../lib/api';
 import useAppStore from '../store/appStore';
@@ -500,6 +501,41 @@ export default function Settings() {
             </a>
           </div>
         </div>
+
+        {/* 5. Legal & Policies (Mobile Settings) */}
+        <div className="rounded-2xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 shadow-2xs divide-y divide-gray-100 dark:divide-neutral-800/80 overflow-hidden">
+          <Link
+            to="/privacy"
+            className="w-full p-3.5 flex items-center justify-between gap-3 active:bg-gray-50 dark:active:bg-neutral-900"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-gray-950 dark:text-white">Privacy Policy</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400">Zero tracking &amp; local data control</p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-gray-400 shrink-0" />
+          </Link>
+
+          <Link
+            to="/terms"
+            className="w-full p-3.5 flex items-center justify-between gap-3 active:bg-gray-50 dark:active:bg-neutral-900"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 flex items-center justify-center text-gray-700 dark:text-gray-300 shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-extrabold text-gray-950 dark:text-white">Terms &amp; Conditions</p>
+                <p className="text-[10px] text-gray-500 dark:text-gray-400">Academic guidelines &amp; usage rules</p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-gray-400 shrink-0" />
+          </Link>
+        </div>
       </div>
 
       {/* =================================================================== */}
@@ -944,6 +980,61 @@ export default function Settings() {
               <span>Send Query</span>
             </a>
           </div>
+        </div>
+      </div>
+
+      {/* 6. LEGAL & POLICIES (Desktop Settings) */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center text-gray-900 dark:text-white shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-gray-950 dark:text-white">
+              Legal &amp; Platform Policies
+            </h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Review how SANKALP AI protects student privacy and the terms governing educational AI use.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Link
+            to="/privacy"
+            className="p-4 rounded-2xl bg-gray-50 dark:bg-neutral-900/60 border border-gray-100 dark:border-neutral-800/80 hover:border-indigo-400 dark:hover:border-indigo-600 transition-colors flex items-center justify-between gap-3 group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-950 dark:text-white">Privacy Policy</p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  BYOK security, IndexedDB &amp; zero tracking
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-indigo-500 transition-colors shrink-0" />
+          </Link>
+
+          <Link
+            to="/terms"
+            className="p-4 rounded-2xl bg-gray-50 dark:bg-neutral-900/60 border border-gray-100 dark:border-neutral-800/80 hover:border-indigo-400 dark:hover:border-indigo-600 transition-colors flex items-center justify-between gap-3 group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-gray-200/70 dark:bg-neutral-800 text-gray-800 dark:text-gray-200 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-950 dark:text-white">Terms &amp; Conditions</p>
+                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  Academic disclaimers &amp; sandbox rules
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-gray-400 group-hover:text-indigo-500 transition-colors shrink-0" />
+          </Link>
         </div>
       </div>
       </div>

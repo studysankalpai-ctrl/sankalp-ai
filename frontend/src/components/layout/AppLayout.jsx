@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation, Link } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import MobileBottomNav from './MobileBottomNav';
@@ -79,6 +79,12 @@ export default function AppLayout() {
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] sm:text-xs">
+                <Link to="/privacy" className="hover:text-gray-900 dark:hover:text-white transition-colors">
+                  Privacy Policy
+                </Link>
+                <Link to="/terms" className="hover:text-gray-900 dark:hover:text-white transition-colors">
+                  Terms &amp; Conditions
+                </Link>
                 <a
                   href="mailto:study.sankalp.ai@gmail.com"
                   className="text-indigo-600 dark:text-indigo-400 hover:underline font-mono"

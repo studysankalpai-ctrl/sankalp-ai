@@ -1432,6 +1432,16 @@ export default function Landing() {
                   <span>study.sankalp.ai@gmail.com</span>
                 </a>
               </div>
+
+              <div className="pt-2 flex items-center gap-4 text-xs text-zinc-400 font-medium">
+                <Link to="/privacy" className="hover:text-white transition-colors">
+                  Privacy Policy
+                </Link>
+                <span>&bull;</span>
+                <Link to="/terms" className="hover:text-white transition-colors">
+                  Terms &amp; Conditions
+                </Link>
+              </div>
             </div>
           </div>
 
@@ -1451,6 +1461,12 @@ export default function Landing() {
               </Link>
               <Link to="/guide" className="hover:text-white transition-colors">
                 User Guide
+              </Link>
+              <Link to="/privacy" className="hover:text-white transition-colors">
+                Privacy Policy
+              </Link>
+              <Link to="/terms" className="hover:text-white transition-colors">
+                Terms &amp; Conditions
               </Link>
               <a href="#creator" className="hover:text-white transition-colors">
                 About Creator
