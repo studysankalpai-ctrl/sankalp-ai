@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
@@ -33,6 +33,9 @@ import {
   Play,
   Square,
   Lightbulb,
+  Search,
+  ArrowUpRight,
+  Clock,
 } from 'lucide-react';
 import { aiApi, publicApi } from '../lib/api';
 import useAppStore from '../store/appStore';
@@ -55,6 +58,7 @@ import {
   saveSubjectChat,
   clearSubjectChat,
   getAllSubjectChats,
+  extractPromptSummaries,
   exportChatToPdf,
   buildResponseCacheKey,
   getCachedResponse,
@@ -74,10 +78,16 @@ export default function Mentor() {
     groqApiKey,
     groqModel,
     isAiConnected,
+    courses,
+    semestersMap,
+    subjectsMap,
     selectedCourse,
     selectedSemester,
     selectedSubject,
+    setSelectedCourse,
+    setSelectedSemester,
     setSelectedSubject,
+    fetchAcademicTree,
   } = useAppStore();
 
   const [connectModalOpen, setConnectModalOpen] = useState(
@@ -100,6 +110,14 @@ export default function Mentor() {
   const [contextPanelOpen, setContextPanelOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
+  const [rightPanelTab, setRightPanelTab] = useState('syllabus'); // 'syllabus' | 'history'
+  const [historyScopeTab, setHistoryScopeTab] = useState('current'); // 'current' | 'subjects'
+  const [historyModalTab, setHistoryModalTab] = useState('current'); // 'current' | 'subjects'
+  const [historyTypeFilter, setHistoryTypeFilter] = useState('all'); // 'all' | 'unit' | 'question'
+  const [historySearch, setHistorySearch] = useState('');
+  const [expandedPromptIds, setExpandedPromptIds] = useState({});
+  const [expandedHistorySubjectId, setExpandedHistorySubjectId] = useState(null);
+  const [highlightedRange, setHighlightedRange] = useState(null); // { userId, replyId }
   const [subjectContext, setSubjectContext] = useState(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
@@ -114,6 +132,13 @@ export default function Mentor() {
     rate: 1.0,
   });
   const messagesEndRef = useRef(null);
+  const messageRefs = useRef({});
+  const pendingJumpRef = useRef(null);
+  const pendingPromptMetaRef = useRef(null);
+  const highlightTimerRef = useRef(null);
+  const suppressAutoScrollRef = useRef(false);
+  const prevMsgCountRef = useRef(0);
+  const initialSubjectAppliedRef = useRef(false);
 
   // Register Expressive Speech Listener (cleans up automatically on unmount)
   useEffect(() => {
@@ -159,9 +184,12 @@ You can ask me to:
           const list = res.data.data;
           setSubjects(list);
           const currentSub = useAppStore.getState().selectedSubject;
-          if (initialSubjectId) {
+          if (initialSubjectId && !initialSubjectAppliedRef.current) {
             const found = list.find((s) => s._id === initialSubjectId);
-            if (found) setSelectedSubject(found);
+            if (found) {
+              initialSubjectAppliedRef.current = true;
+              setSelectedSubject(found);
+            }
           } else if (!currentSub || !list.some((s) => s._id === currentSub._id)) {
             setSelectedSubject(list[0]);
           }
@@ -202,6 +230,9 @@ You can ask me to:
     let isCancelled = false;
     async function loadChat() {
       const subjectId = selectedSubject?._id || 'general';
+      prevMsgCountRef.current = 0;
+      messageRefs.current = {};
+      setHighlightedRange(null);
       setDbLoading(true);
       try {
         const saved = await getSubjectChat(subjectId);
@@ -252,9 +283,69 @@ You can ask me to:
     loadContext();
   }, [selectedSubject]);
 
+  // Refresh saved subject list whenever History UI opens or mounts
+  const refreshSavedSubjects = useCallback(async () => {
+    try {
+      const chats = await getAllSubjectChats();
+      setSavedSubjectsList(chats);
+      return chats;
+    } catch {
+      return [];
+    }
+  }, []);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    refreshSavedSubjects();
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, [refreshSavedSubjects]);
+
+  // Trigger scroll-and-highlight to a specific message ID once mounted
+  const performJumpToMessage = useCallback((msgId, replyId = null) => {
+    if (!msgId) return false;
+    const targetKey = String(msgId);
+    const el = messageRefs.current[targetKey];
+    if (!el) return false;
+
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    setHighlightedRange({ userId: targetKey, replyId: replyId ? String(replyId) : null });
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedRange(null);
+    }, 2400);
+    return true;
+  }, []);
+
+  useEffect(() => {
+    if (dbLoading) return;
+
+    if (pendingJumpRef.current) {
+      const target = pendingJumpRef.current;
+      const frame = window.requestAnimationFrame(() => {
+        if (performJumpToMessage(target.msgId, target.replyId)) {
+          pendingJumpRef.current = null;
+        }
+      });
+      prevMsgCountRef.current = messages.length;
+      suppressAutoScrollRef.current = false;
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    if (!suppressAutoScrollRef.current && messages.length > prevMsgCountRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+    prevMsgCountRef.current = messages.length;
+    suppressAutoScrollRef.current = false;
+  }, [messages, dbLoading, performJumpToMessage]);
+
+  const persistSubjectMessages = async (subjectId, subjObj, nextMessages) => {
+    const enrichedSubject = subjObj
+      ? { ...subjObj, course_id: subjObj.course_id || selectedCourse?._id || null }
+      : { name: 'General Subject', code: 'N/A', course_id: selectedCourse?._id || null };
+    await saveSubjectChat(subjectId, enrichedSubject, nextMessages);
+    refreshSavedSubjects();
+  };
 
   // Build rich, textbook-level prompt including all detailed topics
   const buildUnitPrompt = (u) => {
@@ -295,6 +386,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       marksFormat,
       answerStyle,
       language,
+      ...(options.promptType ? { promptType: options.promptType } : {}),
+      ...(options.unitNumber != null ? { unitNumber: options.unitNumber } : {}),
+      ...(options.unitName ? { unitName: options.unitName } : {}),
+      ...(options.topicName ? { topicName: options.topicName } : {}),
     };
 
     const newMessages = [...messages, userMsg];
@@ -303,7 +398,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     setLoading(true);
 
     // Save user message immediately to IndexedDB
-    await saveSubjectChat(currentSubjectId, selectedSubject, newMessages);
+    await persistSubjectMessages(currentSubjectId, selectedSubject, newMessages);
 
     // Compute deterministic cache key for this prompt and academic settings
     const cacheKey = buildResponseCacheKey({
@@ -338,13 +433,13 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
           const finalMessages = [...newMessages, assistantMsg];
           setMessages(finalMessages);
-          await saveSubjectChat(currentSubjectId, selectedSubject, finalMessages);
+          await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
 
           // Save to local study history
           const historyItem = {
             title: userMsg.content.substring(0, 45),
             subtitle: `${selectedSubject?.name || 'Subject'} • ${marksFormat} Marks (Cached)`,
-            link: '/mentor',
+            link: `/mentor?subjectId=${currentSubjectId}`,
             timestamp: new Date().toISOString(),
           };
           const existing = JSON.parse(localStorage.getItem('sankalp_study_history') || '[]');
@@ -401,7 +496,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         setMessages(finalMessages);
 
         // Save updated conversation to IndexedDB
-        await saveSubjectChat(currentSubjectId, selectedSubject, finalMessages);
+        await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
 
         // Persist response to IndexedDB cache for instant re-retrieval
         await saveCachedResponse(cacheKey, {
@@ -414,7 +509,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         const historyItem = {
           title: userMsg.content.substring(0, 45),
           subtitle: `${selectedSubject?.name || 'Subject'} • ${marksFormat} Marks`,
-          link: '/mentor',
+          link: `/mentor?subjectId=${currentSubjectId}`,
           timestamp: new Date().toISOString(),
         };
         const existing = JSON.parse(localStorage.getItem('sankalp_study_history') || '[]');
@@ -431,21 +526,48 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       };
       const finalMessages = [...newMessages, errMsg];
       setMessages(finalMessages);
-      await saveSubjectChat(currentSubjectId, selectedSubject, finalMessages);
+      await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSendMessage = () => executePrompt(inputValue);
+  const handleSendMessage = () => {
+    const trimmed = inputValue.trim();
+    if (!trimmed) return;
+
+    let meta = {};
+    const pendingMeta = pendingPromptMetaRef.current;
+    if (pendingMeta) {
+      if (
+        pendingMeta.promptType === 'unit' &&
+        (trimmed.includes(pendingMeta.unitName || '') || /SYLLABUS TOPICS TO COVER/i.test(trimmed))
+      ) {
+        meta = pendingMeta;
+      } else if (
+        pendingMeta.promptType === 'topic' &&
+        trimmed.includes(pendingMeta.topicName || '')
+      ) {
+        meta = pendingMeta;
+      }
+      pendingPromptMetaRef.current = null;
+    }
+
+    executePrompt(inputValue, meta);
+  };
 
   const handleExplainFullUnit = (u) => {
     setSelectedUnitNumber(u.number);
+    pendingPromptMetaRef.current = null;
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
       setContextPanelOpen(false);
     }
     const prompt = buildUnitPrompt(u);
-    executePrompt(prompt);
+    executePrompt(prompt, {
+      promptType: 'unit',
+      unitNumber: u.number,
+      unitName: u.name,
+    });
   };
 
   const handleInsertUnitPrompt = (u) => {
@@ -454,6 +576,11 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       setContextPanelOpen(false);
     }
     const prompt = buildUnitPrompt(u);
+    pendingPromptMetaRef.current = {
+      promptType: 'unit',
+      unitNumber: u.number,
+      unitName: u.name,
+    };
     setInputValue(prompt);
     toast.success(`Unit ${u.number} syllabus loaded into prompt box`);
   };
@@ -467,6 +594,8 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     const currentSubjectId = selectedSubject?._id || 'general';
     await clearSubjectChat(currentSubjectId);
     setMessages([getSubjectWelcome(selectedSubject)]);
+    setHighlightedRange(null);
+    refreshSavedSubjects();
     toast.success(`Chat history cleared for ${selectedSubject?.name || 'this subject'}`);
   };
 
@@ -493,11 +622,17 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     }
   };
 
-  // Open all subjects history modal
-  const handleOpenHistoryModal = async () => {
+  // Open all subjects / Q&A history modal
+  const handleOpenHistoryModal = async (preferredTab = 'current') => {
     try {
       const chats = await getAllSubjectChats();
       setSavedSubjectsList(chats);
+      const hasCurrentQs = messages.some((m) => m.role === 'user');
+      const nextTab = preferredTab === 'subjects' || !hasCurrentQs ? 'subjects' : 'current';
+      setHistoryModalTab(nextTab);
+      setHistoryTypeFilter('all');
+      setHistorySearch('');
+      setExpandedHistorySubjectId(selectedSubject?._id || 'general');
       setHistoryModalOpen(true);
     } catch (err) {
       toast.error('Failed to retrieve saved subject chats');
@@ -511,20 +646,117 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     setSavedSubjectsList((prev) => prev.filter((item) => item.subject_id !== subId));
     if (selectedSubject?._id === subId) {
       setMessages([getSubjectWelcome(selectedSubject)]);
+      setHighlightedRange(null);
     }
     toast.success(`Chat history removed for ${subName}`);
   };
 
-  // Switch to subject from modal
-  const handleSelectSubjectFromHistory = (subId) => {
-    const target = subjects.find((s) => s._id === subId);
-    if (target) {
-      setSelectedSubject(target);
-      setHistoryModalOpen(false);
-      toast.success(`Switched to ${target.name}`);
-    } else {
-      toast.error('Subject not found in current semester');
+  // Resolve a subject across all courses & semesters so History can jump cleanly
+  const resolveSubjectById = async (subId, fallbackItem = null) => {
+    if (!subId) return null;
+    const localHit = subjects.find((s) => s._id === subId);
+    if (localHit) {
+      return {
+        subject: localHit,
+        semesterId: localHit.semester_id?._id || localHit.semester_id || selectedSemester?._id,
+      };
     }
+
+    const searchInMaps = (mapsObj) => {
+      for (const [semId, semList] of Object.entries(mapsObj || {})) {
+        const hit = (semList || []).find((s) => s._id === subId);
+        if (hit) return { subject: hit, semesterId: semId };
+      }
+      return null;
+    };
+
+    let mapHit = searchInMaps(subjectsMap);
+    if (!mapHit) {
+      await fetchAcademicTree?.();
+      mapHit = searchInMaps(useAppStore.getState().subjectsMap);
+    }
+    if (mapHit) return mapHit;
+
+    try {
+      const res = await publicApi.getSubjectDetail(subId);
+      const subData = res.data?.data?.subject || res.data?.data;
+      if (subData?._id) {
+        return {
+          subject: subData,
+          semesterId: subData.semester_id?._id || subData.semester_id || fallbackItem?.semester_id || null,
+        };
+      }
+    } catch {
+      // ignore fallback fetch error
+    }
+    return null;
+  };
+
+  // Direct jump to a specific question/answer inside the currently open subject chat
+  const handleJumpToCurrentMessage = (promptItem) => {
+    if (!promptItem?.id) return;
+    setHistoryModalOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setContextPanelOpen(false);
+    }
+    window.requestAnimationFrame(() => {
+      if (!performJumpToMessage(promptItem.id, promptItem.replyId)) {
+        pendingJumpRef.current = { msgId: promptItem.id, replyId: promptItem.replyId };
+      }
+    });
+  };
+
+  // Switch to any saved subject (even across semesters/courses) & optionally jump to a specific Q&A
+  const handleSelectSubjectFromHistory = async (subId, item = null, promptItem = null) => {
+    const activeSubId = selectedSubject?._id || 'general';
+    if (subId === activeSubId) {
+      if (promptItem) {
+        handleJumpToCurrentMessage(promptItem);
+        toast.success(`Jumped to Q${promptItem.qNumber}`);
+      } else {
+        setHistoryModalOpen(false);
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          setContextPanelOpen(false);
+        }
+      }
+      return;
+    }
+
+    const resolved = await resolveSubjectById(subId, item);
+    if (!resolved?.subject) {
+      toast.error('Subject could not be found in academic catalog');
+      return;
+    }
+
+    const { subject: targetSub, semesterId: targetSemId } = resolved;
+    initialSubjectAppliedRef.current = true;
+    if (promptItem?.id) {
+      pendingJumpRef.current = { msgId: promptItem.id, replyId: promptItem.replyId || null };
+    }
+
+    const storeState = useAppStore.getState();
+    const allSemesters = Object.values(storeState.semestersMap || {}).flat();
+    const targetSem = allSemesters.find((s) => s._id === (targetSemId || item?.semester_id));
+    const targetCourseId = targetSem?.course_id?._id || targetSem?.course_id || item?.course_id;
+    const targetCourse = (storeState.courses || []).find((c) => c._id === targetCourseId);
+
+    if (targetCourse && targetCourse._id !== storeState.selectedCourse?._id) {
+      setSelectedCourse(targetCourse);
+    }
+    if (targetSem && targetSem._id !== useAppStore.getState().selectedSemester?._id) {
+      setSelectedSemester(targetSem);
+    }
+    setSelectedSubject(targetSub);
+
+    setHistoryModalOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setContextPanelOpen(false);
+    }
+    toast.success(
+      promptItem
+        ? `Jumped to Q${promptItem.qNumber} in ${targetSub.name}`
+        : `Switched to ${targetSub.name}`
+    );
   };
 
   const handleCopy = (text, idx) => {
@@ -574,14 +806,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
   // Toggle or Generate Desi Real-Life Analogy
   const handleToggleAnalogy = async (msg, index) => {
     if (msg.analogy) {
-      // Toggle card visibility
+      // Toggle card visibility without jumping scroll away from current answer
+      suppressAutoScrollRef.current = true;
       const updated = [...messages];
       updated[index] = {
         ...msg,
         showAnalogy: !msg.showAnalogy,
       };
       setMessages(updated);
-      await saveSubjectChat(selectedSubject?._id || 'general', selectedSubject, updated);
+      await persistSubjectMessages(selectedSubject?._id || 'general', selectedSubject, updated);
       return;
     }
 
@@ -607,6 +840,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       });
 
       if (res.data?.success && res.data.data?.analogy) {
+        suppressAutoScrollRef.current = true;
         const updated = [...messages];
         updated[index] = {
           ...msg,
@@ -614,7 +848,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           showAnalogy: true,
         };
         setMessages(updated);
-        await saveSubjectChat(selectedSubject?._id || 'general', selectedSubject, updated);
+        await persistSubjectMessages(selectedSubject?._id || 'general', selectedSubject, updated);
         toast.success('💡 Desi real-life analogy generated!');
       } else {
         toast.error('Could not generate analogy');
@@ -626,8 +860,367 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     }
   };
 
-  // Count user questions stored for this subject
-  const userQCount = messages.filter((m) => m.role === 'user').length;
+  // Count user questions & build prompt jump index for this subject
+  const currentChatPrompts = useMemo(
+    () => extractPromptSummaries(messages, selectedSubject?.units || []),
+    [messages, selectedSubject?.units]
+  );
+  const userQCount = currentChatPrompts.length;
+  const unitQCount = useMemo(
+    () => currentChatPrompts.filter((p) => p.kind === 'unit').length,
+    [currentChatPrompts]
+  );
+  const customQCount = userQCount - unitQCount;
+
+  // Map subjectId -> units[] across all semesters so older saved chats also resolve Unit numbers
+  const allSubjectUnitsMap = useMemo(() => {
+    const map = {};
+    for (const semList of Object.values(subjectsMap || {})) {
+      for (const s of semList || []) {
+        if (s?._id && Array.isArray(s.units)) {
+          map[s._id] = s.units;
+        }
+      }
+    }
+    if (selectedSubject?._id && Array.isArray(selectedSubject.units)) {
+      map[selectedSubject._id] = selectedSubject.units;
+    }
+    return map;
+  }, [subjectsMap, selectedSubject]);
+
+  const enrichPromptsWithUnits = useCallback(
+    (prompts = [], subjectId) => {
+      const fallbackUnits = allSubjectUnitsMap[subjectId] || [];
+      if (!fallbackUnits.length) return prompts;
+      return prompts.map((p) => {
+        if (p.kind !== 'unit' || p.unitNumber != null) return p;
+        const hit = fallbackUnits.find(
+          (u) => u?.name && p.unitName && u.name.trim().toLowerCase() === p.unitName.toLowerCase()
+        );
+        return hit ? { ...p, unitNumber: hit.number } : p;
+      });
+    },
+    [allSubjectUnitsMap]
+  );
+
+  const filteredCurrentPrompts = useMemo(() => {
+    const query = historySearch.trim().toLowerCase();
+    let list = [...currentChatPrompts].reverse();
+    if (historyTypeFilter === 'unit') {
+      list = list.filter((p) => p.kind === 'unit');
+    } else if (historyTypeFilter === 'question') {
+      list = list.filter((p) => p.kind !== 'unit');
+    }
+    if (!query) return list;
+    return list.filter((p) =>
+      (p.searchText || p.displayTitle || p.question || '').toLowerCase().includes(query)
+    );
+  }, [currentChatPrompts, historySearch, historyTypeFilter]);
+
+  const filteredSavedSubjects = useMemo(() => {
+    const query = historySearch.trim().toLowerCase();
+    return savedSubjectsList
+      .map((item) => ({
+        ...item,
+        prompts: enrichPromptsWithUnits(item.prompts || [], item.subject_id),
+      }))
+      .filter((item) => {
+        if (!query) return true;
+        const matchSubject =
+          (item.subject_name || '').toLowerCase().includes(query) ||
+          (item.subject_code || '').toLowerCase().includes(query);
+        const matchPrompts = (item.prompts || []).some((p) =>
+          (p.searchText || p.displayTitle || p.question || '').toLowerCase().includes(query)
+        );
+        return matchSubject || matchPrompts;
+      });
+  }, [savedSubjectsList, historySearch, enrichPromptsWithUnits]);
+
+  const renderHistoryFilterChips = () => {
+    if (userQCount === 0) return null;
+    return (
+      <div className="flex items-center gap-1 flex-wrap">
+        {[
+          { key: 'all', label: `All (${userQCount})` },
+          { key: 'unit', label: `Units (${unitQCount})` },
+          { key: 'question', label: `Questions (${customQCount})` },
+        ].map((chip) => (
+          <button
+            key={chip.key}
+            type="button"
+            onClick={() => setHistoryTypeFilter(chip.key)}
+            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+              historyTypeFilter === chip.key
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
+            }`}
+          >
+            {chip.label}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  const renderPromptJumpCard = (promptItem, onJump, extraTag = null) => {
+    const isUnit = promptItem.kind === 'unit';
+    const fullText = promptItem.displayTitle || promptItem.question || '';
+    const isLongDesc = !isUnit && fullText.length > 260;
+    const isTextExpanded = Boolean(expandedPromptIds[promptItem.id]);
+    const shownText =
+      isLongDesc && !isTextExpanded ? `${fullText.slice(0, 260).trimEnd()}...` : fullText;
+
+    return (
+      <div
+        key={`${promptItem.id}-${promptItem.qNumber}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => onJump(promptItem)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onJump(promptItem);
+          }
+        }}
+        className="w-full text-left p-2.5 sm:p-3 rounded-2xl bg-gray-50/90 dark:bg-gray-800/50 border border-gray-200/80 dark:border-gray-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 transition-all group cursor-pointer"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
+              {isUnit ? (
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/70">
+                  {promptItem.unitNumber != null ? `Unit ${promptItem.unitNumber}` : 'Unit Wise'}
+                </span>
+              ) : (
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300">
+                  Q{promptItem.qNumber}
+                </span>
+              )}
+              {promptItem.kind === 'topic' && (
+                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">
+                  Topic
+                </span>
+              )}
+              {promptItem.marksFormat && (
+                <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-gray-200/80 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                  {promptItem.marksFormat}M
+                </span>
+              )}
+              {promptItem.learnByBook && (
+                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                  Book
+                </span>
+              )}
+              {promptItem.isCached && (
+                <span className="px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                  Cached
+                </span>
+              )}
+              {extraTag}
+              {promptItem.timestamp && (
+                <span className="text-[10px] text-gray-400 flex items-center gap-0.5 ml-auto">
+                  <Clock className="w-2.5 h-2.5" />
+                  {new Date(promptItem.timestamp).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
+            </div>
+
+            {isUnit ? (
+              <div>
+                <p className="text-xs font-bold text-gray-900 dark:text-gray-100 leading-snug break-words">
+                  {promptItem.displayTitle}
+                </p>
+                {promptItem.subtitle && (
+                  <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1 leading-snug break-words">
+                    {promptItem.subtitle}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words leading-relaxed">
+                  {shownText}
+                </p>
+                {isLongDesc && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedPromptIds((prev) => ({
+                        ...prev,
+                        [promptItem.id]: !prev[promptItem.id],
+                      }));
+                    }}
+                    className="mt-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  >
+                    {isTextExpanded ? 'Show less' : 'Show full question'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-white dark:bg-gray-900 border border-indigo-200/70 dark:border-indigo-800/70 group-hover:bg-indigo-600 group-hover:text-white transition-colors shrink-0 mt-0.5">
+            <span>Jump</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderCurrentHistoryList = () => {
+    if (filteredCurrentPrompts.length === 0) {
+      return (
+        <div className="text-center py-8 text-gray-400 text-xs">
+          <Clock className="w-7 h-7 mx-auto mb-2 opacity-40" />
+          <p className="font-semibold text-gray-500 dark:text-gray-400">
+            {historySearch.trim() || historyTypeFilter !== 'all'
+              ? 'No matching entries in this filter'
+              : 'No questions asked in this subject yet'}
+          </p>
+          <p className="mt-1 text-[11px] text-gray-400">
+            Ask a question or click Explain Unit — it will appear cleanly here for 1-click jump.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        {filteredCurrentPrompts.map((promptItem) =>
+          renderPromptJumpCard(promptItem, handleJumpToCurrentMessage)
+        )}
+      </div>
+    );
+  };
+
+  const renderSavedSubjectsJumpList = () => {
+    const query = historySearch.trim().toLowerCase();
+
+    if (filteredSavedSubjects.length === 0) {
+      return (
+        <div className="text-center py-8 text-gray-400 text-xs">
+          <Database className="w-8 h-8 mx-auto mb-2 opacity-40" />
+          <p className="font-semibold">
+            {query ? 'No matching saved subjects or questions' : 'No chats stored yet'}
+          </p>
+          <p className="mt-1 text-gray-500">
+            Ask questions to the AI mentor and conversations will be saved per subject here.
+          </p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-2.5">
+        {filteredSavedSubjects.map((item) => {
+          const isCurrent = (selectedSubject?._id || 'general') === item.subject_id;
+          const allPrompts = item.prompts || [];
+          const matchingPrompts = query
+            ? [...allPrompts]
+                .reverse()
+                .filter((p) =>
+                  (p.searchText || p.displayTitle || p.question || '').toLowerCase().includes(query)
+                )
+            : [...allPrompts].reverse();
+          const isExpanded =
+            expandedHistorySubjectId === item.subject_id || (Boolean(query) && matchingPrompts.length > 0);
+
+          return (
+            <div
+              key={item.subject_id}
+              className={`rounded-2xl border transition-all overflow-hidden ${
+                isCurrent
+                  ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800'
+                  : 'bg-gray-50/70 dark:bg-gray-800/40 border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
+              }`}
+            >
+              <div
+                onClick={() => handleSelectSubjectFromHistory(item.subject_id, item)}
+                className="p-3 sm:p-3.5 cursor-pointer flex items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-xs text-gray-900 dark:text-gray-100 truncate">
+                      {item.subject_name}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 shrink-0">
+                      {item.subject_code}
+                    </span>
+                    {isCurrent && (
+                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-600 text-white shrink-0">
+                        Active
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1 text-[11px] text-gray-400">
+                    <span>{allPrompts.length} Q&amp;A</span>
+                    <span>&bull;</span>
+                    <span>
+                      Updated {item.updated_at ? new Date(item.updated_at).toLocaleDateString() : 'recently'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  {allPrompts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedHistorySubjectId((prev) =>
+                          prev === item.subject_id ? null : item.subject_id
+                        );
+                      }}
+                      className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400 transition-colors flex items-center gap-0.5 cursor-pointer"
+                      title="Show questions in this chat to jump directly"
+                    >
+                      <span>{allPrompts.length} Qs</span>
+                      <ChevronDown
+                        className={`w-3 h-3 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectSubjectFromHistory(item.subject_id, item);
+                    }}
+                    className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-white dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                    title="Jump to this subject chat"
+                  >
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteFromHistory(item.subject_id, item.subject_name, e)}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-white dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                    title="Delete this subject's chat"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {isExpanded && matchingPrompts.length > 0 && (
+                <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700/60 space-y-2 bg-white/60 dark:bg-black/20">
+                  {matchingPrompts.map((p) =>
+                    renderPromptJumpCard(p, (chosen) =>
+                      handleSelectSubjectFromHistory(item.subject_id, item, chosen)
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full w-full max-w-full bg-[#F7F8FC] dark:bg-black overflow-hidden">
@@ -782,9 +1375,9 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
           {/* IndexedDB Status Pill */}
           <button
-            onClick={handleOpenHistoryModal}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors"
-            title="Chats are saved separately in browser IndexedDB per subject. Click to view all subject histories."
+            onClick={() => handleOpenHistoryModal('current')}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer"
+            title="Chats are saved separately in browser IndexedDB per subject. Click to jump to any saved Q&A."
           >
             <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
             <span className="hidden md:inline">IndexedDB</span>
@@ -794,11 +1387,11 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             </span>
           </button>
 
-          {/* Subject History List Button */}
+          {/* Subject History List Modal Button */}
           <button
-            onClick={handleOpenHistoryModal}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-1.5"
-            title="View saved chats for all subjects"
+            onClick={() => handleOpenHistoryModal('subjects')}
+            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="View saved chats across all subjects and jump to any session"
           >
             <History className="w-3.5 h-3.5 text-indigo-500" />
             <span className="hidden sm:inline">All Subjects</span>
@@ -841,11 +1434,51 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             </Link>
           )}
 
+          {/* Right Panel History Tab Shortcut */}
+          <button
+            onClick={() => {
+              if (contextPanelOpen && rightPanelTab === 'history') {
+                setContextPanelOpen(false);
+              } else {
+                setRightPanelTab('history');
+                setContextPanelOpen(true);
+                refreshSavedSubjects();
+              }
+            }}
+            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
+              contextPanelOpen && rightPanelTab === 'history'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+            }`}
+            title="Open Chat History tab to jump directly to any asked question"
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">History</span>
+            {userQCount > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  contextPanelOpen && rightPanelTab === 'history'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300'
+                }`}
+              >
+                {userQCount}
+              </span>
+            )}
+          </button>
+
           {/* Syllabus Context Toggle */}
           <button
-            onClick={() => setContextPanelOpen(!contextPanelOpen)}
+            onClick={() => {
+              if (contextPanelOpen && rightPanelTab === 'syllabus') {
+                setContextPanelOpen(false);
+              } else {
+                setRightPanelTab('syllabus');
+                setContextPanelOpen(true);
+              }
+            }}
             className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
-              contextPanelOpen
+              contextPanelOpen && rightPanelTab === 'syllabus'
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
                 : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
             }`}
@@ -925,10 +1558,20 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
                 {messages.map((msg, index) => {
                   const isUser = msg.role === 'user';
+                  const anchorId = msg.id ? String(msg.id) : `idx-${index}`;
+                  const isJumped =
+                    highlightedRange?.userId === anchorId ||
+                    highlightedRange?.replyId === anchorId;
                   return (
                     <div
-                      key={msg.id || index}
-                      className={`flex gap-2 sm:gap-3 w-full ${isUser ? 'justify-end' : 'justify-start'}`}
+                      key={anchorId}
+                      ref={(el) => {
+                        if (el) messageRefs.current[anchorId] = el;
+                      }}
+                      data-msg-id={anchorId}
+                      className={`scroll-mt-3 flex gap-2 sm:gap-3 w-full transition-all duration-300 ${
+                        isUser ? 'justify-end' : 'justify-start'
+                      }`}
                     >
                       {!isUser && (
                         <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center shrink-0 shadow-2xs mt-0.5 bg-transparent">
@@ -941,6 +1584,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                           isUser
                             ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 rounded-br-xs max-w-[85%] sm:max-w-[75%]'
                             : 'flex-1 bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 rounded-bl-xs'
+                        } ${
+                          isJumped
+                            ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-[#F7F8FC] dark:ring-offset-black shadow-lg'
+                            : ''
                         }`}
                       >
                         {/* Meta header for user message */}
@@ -1239,20 +1886,56 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               onClick={() => setContextPanelOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#0a0a0a] border-l border-gray-200 dark:border-gray-800 p-4 overflow-y-auto space-y-6 shadow-2xl lg:shadow-none">
-              <div className="flex items-center justify-between lg:hidden pb-2 border-b border-gray-100 dark:border-gray-800">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-gray-900 dark:text-white flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-indigo-500" />
-                  Subject Units &amp; Topics
-                </span>
+            <aside className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#0a0a0a] border-l border-gray-200 dark:border-gray-800 overflow-hidden shadow-2xl lg:shadow-none">
+              {/* Pinned Right Panel Tab Switcher: Syllabus vs History Direct Jump */}
+              <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0 bg-gray-50/70 dark:bg-gray-900/40">
+                <div className="flex-1 grid grid-cols-2 p-1 rounded-xl bg-gray-200/70 dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700/80 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('syllabus')}
+                    className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      rightPanelTab === 'syllabus'
+                        ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                    <span>Syllabus</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRightPanelTab('history');
+                      refreshSavedSubjects();
+                    }}
+                    className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      rightPanelTab === 'history'
+                        ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>History</span>
+                    {userQCount > 0 && (
+                      <span className="px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300">
+                        {userQCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={() => setContextPanelOpen(false)}
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800"
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 lg:hidden shrink-0"
+                  aria-label="Close panel"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {rightPanelTab === 'syllabus' ? (
+                <div className="flex-1 overflow-y-auto p-4 space-y-6">
               <div>
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
@@ -1336,6 +2019,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                     <div
                       key={t._id}
                       onClick={() => {
+                        pendingPromptMetaRef.current = {
+                          promptType: 'topic',
+                          topicName: t.topic_name,
+                        };
                         setInputValue(
                           `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
                         );
@@ -1356,6 +2043,74 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 </div>
               </div>
             )}
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+                  {/* History Tab Controls: Search + Scope Switcher */}
+                  <div className="p-3 border-b border-gray-100 dark:border-gray-800 space-y-2.5 shrink-0">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={historySearch}
+                        onChange={(e) => setHistorySearch(e.target.value)}
+                        placeholder={
+                          historyScopeTab === 'current'
+                            ? 'Filter questions in this chat...'
+                            : 'Search subjects or past questions...'
+                        }
+                        className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
+                      />
+                      {historySearch && (
+                        <button
+                          type="button"
+                          onClick={() => setHistorySearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                          aria-label="Clear search"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setHistoryScopeTab('current')}
+                        className={`py-1 px-2 rounded-lg transition-all cursor-pointer ${
+                          historyScopeTab === 'current'
+                            ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                            : 'text-gray-500 dark:text-gray-400'
+                        }`}
+                      >
+                        This Chat ({userQCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistoryScopeTab('subjects');
+                          refreshSavedSubjects();
+                        }}
+                        className={`py-1 px-2 rounded-lg transition-all cursor-pointer ${
+                          historyScopeTab === 'subjects'
+                            ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                            : 'text-gray-500 dark:text-gray-400'
+                        }`}
+                      >
+                        All Subjects ({savedSubjectsList.length})
+                      </button>
+                    </div>
+                    {historyScopeTab === 'current' && renderHistoryFilterChips()}
+                  </div>
+
+                  {/* Direct-Jump List */}
+                  <div className="flex-1 overflow-y-auto p-3">
+                    {historyScopeTab === 'current'
+                      ? renderCurrentHistoryList()
+                      : renderSavedSubjectsJumpList()}
+                  </div>
+                </div>
+              )}
             </aside>
           </>
         )}
@@ -1372,21 +2127,21 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         isDestructive={true}
       />
 
-      {/* Modal: All Saved Subject Chats in IndexedDB */}
+      {/* Modal: Mentor Chat History & Direct Jump */}
       {historyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-2xl border border-gray-200 dark:border-gray-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+          <div className="w-full max-w-lg bg-white dark:bg-gray-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-gray-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-gray-800 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Database className="w-4 h-4" />
+                  <History className="w-4 h-4" />
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">
-                    Saved Subject Chats (IndexedDB)
+                    Mentor History &amp; Direct Jump
                   </h3>
                   <p className="text-xs text-gray-500">
-                    Conversations stored separately in browser offline storage
+                    Click any question or saved subject to jump straight to that answer
                   </p>
                 </div>
               </div>
@@ -1398,64 +2153,64 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto py-4 space-y-2.5">
-              {savedSubjectsList.length === 0 ? (
-                <div className="text-center py-8 text-gray-400 text-xs">
-                  <Database className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                  <p className="font-semibold">No chats stored yet</p>
-                  <p className="mt-1 text-gray-500">
-                    Ask questions to the AI mentor and conversations will be saved per subject here.
-                  </p>
-                </div>
-              ) : (
-                savedSubjectsList.map((item) => {
-                  const isCurrent = selectedSubject?._id === item.subject_id;
-                  return (
-                    <div
-                      key={item.subject_id}
-                      onClick={() => handleSelectSubjectFromHistory(item.subject_id)}
-                      className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                        isCurrent
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800'
-                          : 'bg-gray-50/70 dark:bg-gray-800/40 border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-gray-900 dark:text-gray-100 truncate">
-                            {item.subject_name}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
-                            {item.subject_code}
-                          </span>
-                          {isCurrent && (
-                            <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-600 text-white">
-                              Active
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1 text-[11px] text-gray-400">
-                          <span>{item.message_count} total messages</span>
-                          <span>&bull;</span>
-                          <span>
-                            Updated {item.updated_at ? new Date(item.updated_at).toLocaleDateString() : 'recently'}
-                          </span>
-                        </div>
-                      </div>
+            {/* Search & Tab Controls */}
+            <div className="pt-3 pb-2 space-y-2.5 shrink-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  placeholder={
+                    historyModalTab === 'current'
+                      ? 'Search questions asked in this subject...'
+                      : 'Search across saved subjects and questions...'
+                  }
+                  className="w-full pl-8 pr-8 py-2 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
+                />
+                {historySearch && (
+                  <button
+                    type="button"
+                    onClick={() => setHistorySearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                    aria-label="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          onClick={(e) => handleDeleteFromHistory(item.subject_id, item.subject_name, e)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-white dark:hover:bg-gray-800 transition-colors"
-                          title="Delete this subject's chat"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setHistoryModalTab('current')}
+                  className={`py-1.5 px-2.5 rounded-lg transition-all cursor-pointer ${
+                    historyModalTab === 'current'
+                      ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                      : 'text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  This Chat Q&amp;A ({userQCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHistoryModalTab('subjects')}
+                  className={`py-1.5 px-2.5 rounded-lg transition-all cursor-pointer ${
+                    historyModalTab === 'subjects'
+                      ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                      : 'text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  All Subjects ({savedSubjectsList.length})
+                </button>
+              </div>
+              {historyModalTab === 'current' && renderHistoryFilterChips()}
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-2">
+              {historyModalTab === 'current'
+                ? renderCurrentHistoryList()
+                : renderSavedSubjectsJumpList()}
             </div>
 
             <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex justify-end shrink-0">

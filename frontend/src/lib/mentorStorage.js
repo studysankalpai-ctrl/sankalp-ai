@@ -103,6 +103,9 @@ export async function saveSubjectChat(subjectId, subjectInfo, messages) {
     subject_code: subjectInfo?.code || 'N/A',
     course_id: subjectInfo?.course_id || null,
     semester_id: subjectInfo?.semester_id || null,
+    units_meta: Array.isArray(subjectInfo?.units)
+      ? subjectInfo.units.map((u) => ({ number: u.number, name: u.name }))
+      : null,
     messages,
     message_count: messages.length,
     updated_at: new Date().toISOString(),
@@ -153,9 +156,142 @@ export async function clearSubjectChat(subjectId) {
   }
 }
 
+function parseUnitTopicsFromPrompt(rawText) {
+  const sectionMatch = rawText.match(
+    /SYLLABUS TOPICS TO COVER[\s\S]*?:\s*([\s\S]*?)(?:\n\s*STRICT PEDAGOGICAL STRUCTURE|$)/i
+  );
+  if (!sectionMatch || !sectionMatch[1]) return [];
+  return sectionMatch[1]
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^\s*(?:\d+[.)]\s*|[•\-*]\s*)/, '').trim())
+    .filter(Boolean);
+}
+
+/**
+ * Classify a stored user message for efficient History display:
+ * - Unit-wise prompt -> shows clean Unit Title + optional syllabus topics summary (no boilerplate text)
+ * - Descriptive user question -> preserves the full question asked by the user
+ */
+export function classifyHistoryPrompt(userMsg, units = []) {
+  const raw = (userMsg?.content || '').trim();
+  const unitPromptMatch = raw.match(
+    /^Teach\s+and\s+thoroughly\s+explain\s+all\s+academic\s+topics\s+of\s+"([^"]+)"/i
+  );
+
+  if (userMsg?.unitName || userMsg?.unitNumber || userMsg?.promptType === 'unit' || unitPromptMatch) {
+    const unitTitle = (userMsg?.unitName || unitPromptMatch?.[1] || '').trim() || raw.split('\n')[0];
+    const matchedUnit = Array.isArray(units)
+      ? units.find(
+          (u) =>
+            (userMsg?.unitNumber != null && Number(u.number) === Number(userMsg.unitNumber)) ||
+            (u.name && u.name.trim().toLowerCase() === unitTitle.toLowerCase())
+        )
+      : null;
+
+    const unitNumber = userMsg?.unitNumber ?? matchedUnit?.number ?? null;
+    const topics = parseUnitTopicsFromPrompt(raw);
+    const subtitle =
+      topics.length > 0
+        ? `${topics.length} topic${topics.length > 1 ? 's' : ''}: ${topics.slice(0, 3).join(', ')}${topics.length > 3 ? '...' : ''}`
+        : null;
+
+    return {
+      kind: 'unit',
+      unitNumber,
+      unitName: unitTitle,
+      displayTitle: unitTitle,
+      subtitle,
+      rawQuestion: raw,
+    };
+  }
+
+  const highYieldMatch = raw.match(
+    /^Explain\s+"([^"]+)"\s+for\s+university\s+exams\s*\((\d+\s*marks?)\)\.\s*First define the core concept clearly/i
+  );
+  if (userMsg?.topicName || highYieldMatch) {
+    const topicTitle = (userMsg?.topicName || highYieldMatch?.[1] || '').trim();
+    const marksSuffix = highYieldMatch?.[2] ? ` (${highYieldMatch[2]})` : '';
+    const display =
+      topicTitle && highYieldMatch
+        ? `Explain "${topicTitle}"${marksSuffix}`
+        : raw;
+
+    return {
+      kind: 'topic',
+      unitNumber: null,
+      unitName: null,
+      displayTitle: display,
+      subtitle: null,
+      rawQuestion: raw,
+    };
+  }
+
+  return {
+    kind: 'question',
+    unitNumber: null,
+    unitName: null,
+    displayTitle: raw,
+    subtitle: null,
+    rawQuestion: raw,
+  };
+}
+
+/**
+ * Extract lightweight Q&A summaries for History & Direct-Jump navigation
+ * @param {Array} messages
+ * @param {Array} units Optional subject units to enrich unit numbers on older saved messages
+ * @returns {Array}
+ */
+export function extractPromptSummaries(messages = [], units = []) {
+  if (!Array.isArray(messages)) return [];
+  const items = [];
+  let qNumber = 0;
+
+  for (let i = 0; i < messages.length; i += 1) {
+    const m = messages[i];
+    if (m?.role !== 'user') continue;
+    qNumber += 1;
+
+    const next = messages[i + 1];
+    const reply = next && next.role === 'assistant' ? next : null;
+    const parsed = classifyHistoryPrompt(m, units);
+
+    items.push({
+      qNumber,
+      id: m.id ? String(m.id) : `idx-${i}`,
+      replyId: reply ? (reply.id ? String(reply.id) : `idx-${i + 1}`) : null,
+      index: i,
+      kind: parsed.kind,
+      unitNumber: parsed.unitNumber,
+      unitName: parsed.unitName,
+      displayTitle: parsed.displayTitle,
+      subtitle: parsed.subtitle,
+      question: parsed.displayTitle,
+      rawQuestion: parsed.rawQuestion,
+      searchText: [
+        parsed.displayTitle,
+        parsed.subtitle,
+        parsed.unitName,
+        parsed.unitNumber != null ? `unit ${parsed.unitNumber}` : '',
+        parsed.rawQuestion,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase(),
+      timestamp: m.timestamp || reply?.timestamp || null,
+      marksFormat: m.marksFormat || reply?.marksFormat || null,
+      language: m.language || null,
+      learnByBook: Boolean(reply?.learnByBook),
+      isCached: Boolean(reply?.isCached),
+    });
+  }
+
+  return items;
+}
+
 /**
  * Get summaries of all subjects that have chats stored in IndexedDB
- * @returns {Promise<Array>} Array of { subject_id, subject_name, subject_code, message_count, updated_at }
+ * @returns {Promise<Array>} Array of subject history records with prompt summaries
  */
 export async function getAllSubjectChats() {
   try {
@@ -167,15 +303,19 @@ export async function getAllSubjectChats() {
 
       req.onsuccess = () => {
         const records = req.result || [];
-        resolve(
-          records.map((r) => ({
-            subject_id: r.subject_id,
-            subject_name: r.subject_name,
-            subject_code: r.subject_code,
-            message_count: r.message_count || r.messages?.length || 0,
-            updated_at: r.updated_at,
-          }))
-        );
+        const mapped = records.map((r) => ({
+          subject_id: r.subject_id,
+          subject_name: r.subject_name,
+          subject_code: r.subject_code,
+          course_id: r.course_id || null,
+          semester_id: r.semester_id || null,
+          units_meta: r.units_meta || [],
+          message_count: r.message_count || r.messages?.length || 0,
+          updated_at: r.updated_at,
+          prompts: extractPromptSummaries(r.messages || [], r.units_meta || []),
+        }));
+        mapped.sort((a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0));
+        resolve(mapped);
       };
       req.onerror = () => reject(req.error);
     });
