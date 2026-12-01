@@ -1,8 +1,10 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import Editor from '@monaco-editor/react';
 import { Loader2, Sparkles, Copy, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { parseCompilerErrors } from '../../lib/errorParser';
+import { copyTextToClipboard } from '../../lib/codeFileExport';
+import { formatCode } from '../../lib/codeFormatter';
 import useAppStore from '../../store/appStore';
 
 // Language identifier mapping for Monaco Editor
@@ -14,6 +16,30 @@ const MONACO_LANG_MAP = {
   javascript: 'javascript',
   typescript: 'typescript',
 };
+
+const CUSTOM_FORMATTER_LANGS = ['c', 'cpp', 'java', 'python'];
+let monacoFormattersRegistered = false;
+
+function registerSankalpMonacoFormatters(monaco) {
+  if (monacoFormattersRegistered || !monaco?.languages?.registerDocumentFormattingEditProvider) return;
+  monacoFormattersRegistered = true;
+
+  CUSTOM_FORMATTER_LANGS.forEach((langId) => {
+    monaco.languages.registerDocumentFormattingEditProvider(langId, {
+      provideDocumentFormattingEdits(model) {
+        const current = model.getValue();
+        const formatted = formatCode(current, langId);
+        if (!formatted || formatted === current) return [];
+        return [
+          {
+            range: model.getFullModelRange(),
+            text: formatted,
+          },
+        ];
+      },
+    });
+  });
+}
 
 export default function CodeEditor({
   language = 'python',
@@ -32,11 +58,14 @@ export default function CodeEditor({
   const onRunRef = useRef(onRun);
   const onSubmitRef = useRef(onSubmit);
   const onSaveRef = useRef(onSave);
+  const onFormatRef = useRef(null);
+  const languageRef = useRef(language);
   const [copied, setCopied] = useState(false);
 
   onRunRef.current = onRun;
   onSubmitRef.current = onSubmit;
   onSaveRef.current = onSave;
+  languageRef.current = language;
 
   const monacoLanguage = MONACO_LANG_MAP[language] || 'plaintext';
 
@@ -103,6 +132,7 @@ export default function CodeEditor({
     });
 
     monaco.editor.setTheme(darkMode ? 'sankalp-dark' : 'sankalp-light');
+    registerSankalpMonacoFormatters(monaco);
 
     // Register keyboard shortcuts using latest callback refs
     // Ctrl+Enter / Cmd+Enter => Run Code
@@ -115,9 +145,14 @@ export default function CodeEditor({
       onSubmitRef.current?.();
     });
 
-    // Ctrl+S / Cmd+S => Save Code to Computer (.txt)
+    // Ctrl+S / Cmd+S => Save Code to Computer (.txt / .pdf)
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       onSaveRef.current?.();
+    });
+
+    // Alt+Shift+F => Auto Format Document
+    editor.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, () => {
+      onFormatRef.current?.();
     });
   };
 
@@ -144,23 +179,79 @@ export default function CodeEditor({
   }, [errorText, language]);
 
   const handleCopyCode = async () => {
-    if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
+    const currentCode = editorRef.current?.getValue() ?? code;
+    if (!currentCode) return;
+    const ok = await copyTextToClipboard(currentCode);
+    if (ok) {
       setCopied(true);
       toast.success('Code copied to clipboard');
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       toast.error('Failed to copy');
     }
   };
 
-  const handleFormatCode = () => {
-    if (editorRef.current) {
-      editorRef.current.getAction('editor.action.formatDocument')?.run();
-      toast.success('Code formatted');
+  const handleFormatCode = useCallback(async () => {
+    const editor = editorRef.current;
+    if (!editor || readOnly) return;
+
+    const model = editor.getModel();
+    if (!model) return;
+
+    const activeLang = languageRef.current;
+    const before = model.getValue();
+    if (!before.trim()) {
+      toast('Editor is empty');
+      return;
     }
-  };
+
+    const prevPos = editor.getPosition();
+
+    // Try Monaco built-in / registered DocumentFormattingEditProvider first (preserves Ctrl+Z undo)
+    try {
+      await editor.getAction('editor.action.formatDocument')?.run();
+    } catch {
+      // Fallback below
+    }
+
+    let after = model.getValue();
+
+    // If Monaco worker produced no change (or TS worker wasn't ready for JS/TS), apply client formatter directly
+    if (after === before) {
+      const formatted = formatCode(before, activeLang);
+      if (formatted && formatted !== before) {
+        editor.pushUndoStop();
+        editor.executeEdits('sankalp-format', [
+          {
+            range: model.getFullModelRange(),
+            text: formatted,
+            forceMoveMarkers: true,
+          },
+        ]);
+        editor.pushUndoStop();
+        after = model.getValue();
+      }
+    }
+
+    if (prevPos) {
+      const targetLine = Math.min(prevPos.lineNumber, model.getLineCount());
+      const maxCol = model.getLineMaxColumn(targetLine);
+      editor.setPosition({
+        lineNumber: targetLine,
+        column: Math.min(prevPos.column, maxCol),
+      });
+    }
+
+    editor.focus();
+
+    if (after !== before) {
+      toast.success('Code formatted cleanly');
+    } else {
+      toast.success('Already neatly formatted');
+    }
+  }, [readOnly]);
+
+  onFormatRef.current = handleFormatCode;
 
   return (
     <div className="relative w-full h-full flex flex-col bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-neutral-800/80 overflow-hidden shadow-sm dark:shadow-2xl">
@@ -175,28 +266,30 @@ export default function CodeEditor({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleFormatCode}
-            title="Auto Format Document (Alt+Shift+F)"
-            className="px-2 py-0.5 rounded text-[11px] text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1"
-          >
-            <Sparkles className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
-            <span className="hidden sm:inline">Format</span>
-          </button>
+        <div className="flex items-center gap-1.5">
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={handleFormatCode}
+              title="Auto Format Code (Alt+Shift+F)"
+              className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-gray-200/80 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Sparkles className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
+              <span>Format</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCopyCode}
             title="Copy Code"
-            className="px-2 py-0.5 rounded text-[11px] text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1"
+            className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/80 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
           >
             {copied ? (
               <Check className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
             ) : (
               <Copy className="w-3 h-3" />
             )}
-            <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
+            <span>{copied ? 'Copied' : 'Copy'}</span>
           </button>
         </div>
       </div>
@@ -221,7 +314,7 @@ export default function CodeEditor({
             fontSize,
             fontFamily: "'Fira Code', 'JetBrains Mono', Menlo, Monaco, Consolas, monospace",
             fontLigatures: true,
-            tabSize: language === 'python' ? 4 : 2,
+            tabSize: language === 'javascript' || language === 'typescript' ? 2 : 4,
             insertSpaces: true,
             lineNumbers: 'on',
             lineNumbersMinChars: 3,

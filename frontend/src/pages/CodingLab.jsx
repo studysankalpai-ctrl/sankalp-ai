@@ -1090,23 +1090,6 @@ export default function CodingLab() {
               : 'flex'
           } h-full flex-col min-h-0 gap-2 overflow-hidden`}
         >
-          {/* Quick Informational Tip for Easy Understanding */}
-          {mode === 'playground' && (
-            <div className="shrink-0 px-3 py-1.5 bg-white dark:bg-[#0f1118] border border-gray-200 dark:border-neutral-800/80 rounded-xl text-xs flex items-center justify-between text-gray-600 dark:text-neutral-400 select-none shadow-2xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="text-gray-800 dark:text-neutral-300">
-                  <strong>Online IDE Playground:</strong> Write code in {selectedLanguage.toUpperCase()} and click Run — terminal will automatically open.
-                </span>
-              </div>
-              <div className="hidden sm:flex items-center gap-3 text-[11px] text-gray-500 dark:text-neutral-500 font-mono">
-                <span>Run: Ctrl+Enter</span>
-                <span>•</span>
-                <span>Reset: ↺</span>
-              </div>
-            </div>
-          )}
-
           {/* Main Monaco Editor */}
           <div className="flex-1 min-h-[160px] overflow-hidden">
             <CodeEditor
