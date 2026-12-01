@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Check,
@@ -14,22 +14,22 @@ import toast from 'react-hot-toast';
 import { codingApi } from '../lib/api';
 import { API_BASE } from '../lib/constants';
 import {
+  copyTextToClipboard,
   downloadCodeAsPdf,
   downloadCodeFile,
   formatDownloadFilename,
   sanitizeBaseFileName,
 } from '../lib/codeFileExport';
-import { getReceivedSharedCode, saveReceivedSharedCode } from '../lib/codingStorage';
 
 export default function SharedCodePage() {
   const { code: shareCodeParam } = useParams();
 
   const [loading, setLoading] = useState(true);
   const [snippet, setSnippet] = useState(null);
-  const [fromOfflineCache, setFromOfflineCache] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
   const [wrapLines, setWrapLines] = useState(true);
+  const codeBlockRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -52,25 +52,12 @@ export default function SharedCodePage() {
 
         if (data?.code) {
           setSnippet(data);
-          setFromOfflineCache(false);
-          // Silently save in browser IndexedDB so student keeps it even after 2-minute link expiry
-          saveReceivedSharedCode(data).catch(() => {});
           setLoading(false);
           return;
         }
+        setErrorMsg('Shared code snippet could not be loaded.');
       } catch (err) {
         if (!active) return;
-        // Fallback to this device's IndexedDB if already scanned earlier before 2-min link expired
-        const localSaved = await getReceivedSharedCode(targetCode);
-        if (!active) return;
-
-        if (localSaved?.code) {
-          setSnippet(localSaved);
-          setFromOfflineCache(true);
-          setLoading(false);
-          return;
-        }
-
         const msg =
           err?.response?.data?.message ||
           'This shared QR link has expired (2-minute limit). Ask the presenter to generate a fresh QR.';
@@ -109,7 +96,7 @@ export default function SharedCodePage() {
   );
 
   const canUseLiveServerDownload = () => {
-    if (!snippet?.shareCode || fromOfflineCache) return false;
+    if (!snippet?.shareCode) return false;
     if (!snippet.expiresAt) return true;
     return new Date(snippet.expiresAt).getTime() > Date.now() + 2500;
   };
@@ -158,13 +145,30 @@ export default function SharedCodePage() {
 
   const handleCopy = async () => {
     if (!snippet?.code) return;
-    try {
-      await navigator.clipboard.writeText(snippet.code);
+    let ok = await copyTextToClipboard(snippet.code);
+
+    // Fallback for restricted in-app scanner WebViews: select visible code block
+    if (!ok && codeBlockRef.current && typeof window !== 'undefined' && typeof document !== 'undefined') {
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(codeBlockRef.current);
+        const sel = window.getSelection?.();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(range);
+          ok = document.execCommand('copy');
+        }
+      } catch {
+        ok = false;
+      }
+    }
+
+    if (ok) {
       setCopied(true);
       toast.success('Code copied!');
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('Failed to copy');
+    } else {
+      toast.error('Tap Copy from menu or use Download TXT');
     }
   };
 
@@ -222,10 +226,8 @@ export default function SharedCodePage() {
                   {codeLines.length} lines
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                {fromOfflineCache
-                  ? 'Loaded from your device offline storage'
-                  : 'Saved offline in your browser • Download anytime below'}
+              <p className="text-[11px] text-gray-500 dark:text-neutral-400 font-medium">
+                Shared classroom code • Copy or download as TXT / PDF below
               </p>
             </div>
           </div>
@@ -296,7 +298,10 @@ export default function SharedCodePage() {
           </div>
 
           <div className="p-3 sm:p-5 overflow-x-auto">
-            <div className="font-mono text-xs sm:text-[13px] leading-relaxed text-gray-900 dark:text-neutral-100 space-y-0.5">
+            <div
+              ref={codeBlockRef}
+              className="font-mono text-xs sm:text-[13px] leading-relaxed text-gray-900 dark:text-neutral-100 space-y-0.5 select-text"
+            >
               {codeLines.map((line, idx) => (
                 <div key={idx} className="flex items-start gap-3">
                   <span className="w-7 text-right text-gray-400 dark:text-neutral-600 select-none shrink-0 text-[11px] pt-0.5">

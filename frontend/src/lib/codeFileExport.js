@@ -151,3 +151,97 @@ export function downloadCodeAsPdf({ code, title = 'Classroom Code', language = '
   doc.save(pdfName);
   return pdfName;
 }
+
+/**
+ * Copies text reliably across HTTPS, localhost, and non-HTTPS LAN HTTP URLs on mobile & desktop browsers.
+ */
+export async function copyTextToClipboard(text) {
+  const value = typeof text === 'string' ? text : String(text ?? '');
+  if (!value) return false;
+
+  // 1. Modern Clipboard API in secure contexts (HTTPS / localhost)
+  if (
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard?.writeText
+  ) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  if (typeof document === 'undefined') return false;
+
+  // 2. Synchronous in-viewport textarea fallback (required on http://192.168.x.x LAN URLs on Android/iOS)
+  const activeEl = document.activeElement;
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.setAttribute('readonly', '');
+  textarea.setAttribute('inputmode', 'none');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.width = '2em';
+  textarea.style.height = '2em';
+  textarea.style.padding = '0';
+  textarea.style.border = 'none';
+  textarea.style.outline = 'none';
+  textarea.style.boxShadow = 'none';
+  textarea.style.background = 'transparent';
+  textarea.style.opacity = '0.001';
+  textarea.style.fontSize = '16px';
+
+  document.body.appendChild(textarea);
+
+  let copied = false;
+  try {
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange(0, value.length);
+    copied = document.execCommand('copy');
+
+    // iOS Safari fallback if readonly blocked programmatic range selection
+    if (!copied) {
+      textarea.readOnly = false;
+      textarea.contentEditable = 'true';
+      const range = document.createRange();
+      range.selectNodeContents(textarea);
+      const selection = window.getSelection?.();
+      if (selection) {
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      textarea.setSelectionRange(0, value.length);
+      copied = document.execCommand('copy');
+    }
+  } catch {
+    copied = false;
+  } finally {
+    document.body.removeChild(textarea);
+    if (activeEl && typeof activeEl.focus === 'function') {
+      try {
+        activeEl.focus({ preventScroll: true });
+      } catch {
+        // ignore focus restore failure
+      }
+    }
+  }
+
+  if (copied) return true;
+
+  // 3. Final fallback if clipboard API exists even outside standard secure-context flag
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}

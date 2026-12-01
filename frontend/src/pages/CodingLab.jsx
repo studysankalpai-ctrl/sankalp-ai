@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   Play,
@@ -7,14 +7,11 @@ import {
   RotateCcw,
   Save,
   Download,
-  FileText,
   QrCode,
   Copy,
   Check,
   RefreshCw,
   Clock,
-  FolderDown,
-  Trash2,
   Maximize2,
   Minimize2,
   Flame,
@@ -44,16 +41,12 @@ import AiAssistantPanel from '../components/coding/AiAssistantPanel';
 import { codingApi } from '../lib/api';
 import {
   buildDefaultCodeFilename,
+  copyTextToClipboard,
   formatDownloadFilename,
   getLanguageExtension,
   downloadCodeFile,
   downloadCodeAsPdf,
 } from '../lib/codeFileExport';
-import {
-  saveReceivedSharedCode,
-  getAllReceivedSharedCodes,
-  deleteReceivedSharedCode,
-} from '../lib/codingStorage';
 import { getLessonsForLanguage } from '../data/lessons';
 import { getStudentId } from '../lib/studentIdentity';
 import useAppStore from '../store/appStore';
@@ -105,7 +98,6 @@ const LANGUAGES = [
 export default function CodingLab() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const { groqApiKey } = useAppStore();
 
   const studentId = useMemo(() => getStudentId(), []);
@@ -155,18 +147,12 @@ export default function CodingLab() {
   const [saveFileExt, setSaveFileExt] = useState('.txt');
   const saveInputRef = useRef(null);
 
-  // Classroom 2-Minute QR Share & Phone IndexedDB Receive State
+  // Classroom 2-Minute QR Share State
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isSharingLoading, setIsSharingLoading] = useState(false);
   const [activeShare, setActiveShare] = useState(null);
   const [shareSecondsLeft, setShareSecondsLeft] = useState(0);
   const [shareLinkCopied, setShareLinkCopied] = useState(false);
-  const [receivedBanner, setReceivedBanner] = useState(null);
-  const [loadingSharedLink, setLoadingSharedLink] = useState(false);
-  const [receivedCodes, setReceivedCodes] = useState([]);
-  const [isReceivedModalOpen, setIsReceivedModalOpen] = useState(false);
-  const pendingSharedLoadRef = useRef(null);
-  const lastHandledShareParamRef = useRef(null);
 
   // Language Learning Lessons State
   const currentLessonTrack = useMemo(() => getLessonsForLanguage(selectedLanguage), [selectedLanguage]);
@@ -249,15 +235,6 @@ export default function CodingLab() {
     setExecutionStats(null);
     setTestResults(null);
     setConsoleTab('console');
-
-    if (pendingSharedLoadRef.current) {
-      const pending = pendingSharedLoadRef.current;
-      if (mode === 'playground' && selectedLanguage === pending.language) {
-        pendingSharedLoadRef.current = null;
-        setCode(pending.code);
-        return;
-      }
-    }
 
     if (mode === 'playground') {
       const savedPlayground = localStorage.getItem(`sankalp_draft_playground_${selectedLanguage}`);
@@ -554,7 +531,6 @@ export default function CodingLab() {
       if (e.key === 'Escape') {
         if (isSaveModalOpen) setIsSaveModalOpen(false);
         if (isShareModalOpen) setIsShareModalOpen(false);
-        if (isReceivedModalOpen) setIsReceivedModalOpen(false);
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -564,100 +540,7 @@ export default function CodingLab() {
     };
     window.addEventListener('keydown', onWindowKeyDown);
     return () => window.removeEventListener('keydown', onWindowKeyDown);
-  }, [handleOpenSaveModal, isSaveModalOpen, isShareModalOpen, isReceivedModalOpen]);
-
-  const refreshReceivedCodes = useCallback(async () => {
-    const list = await getAllReceivedSharedCodes();
-    setReceivedCodes(list);
-  }, []);
-
-  useEffect(() => {
-    refreshReceivedCodes();
-  }, [refreshReceivedCodes]);
-
-  const applySharedSnippetToEditor = useCallback((snippet, { triggerAutoDownload = false } = {}) => {
-    const lang = snippet.language || 'c';
-    const textFilename = formatDownloadFilename(
-      snippet.title || `shared_${snippet.shareCode || 'code'}`,
-      '.txt',
-      'shared_code'
-    );
-
-    localStorage.setItem(`sankalp_draft_playground_${lang}`, snippet.code);
-    localStorage.setItem('sankalp_coding_last_lang', lang);
-    pendingSharedLoadRef.current = {
-      language: lang,
-      code: snippet.code,
-      customInput: snippet.customInput || '',
-    };
-
-    setSelectedLanguage(lang);
-    setMode('playground');
-    setMobileWorkspaceTab('editor');
-    setCode(snippet.code);
-    if (snippet.customInput) setCustomInput(snippet.customInput);
-
-    setReceivedBanner({
-      shareCode: snippet.shareCode,
-      title: snippet.title || `${lang.toUpperCase()} Shared Code`,
-      language: lang,
-      filename: textFilename,
-      code: snippet.code,
-    });
-
-    if (triggerAutoDownload) {
-      try {
-        downloadCodeFile(snippet.code, textFilename);
-      } catch {
-        // Fallback 1-tap Download .txt button stays visible in receivedBanner
-      }
-    }
-  }, []);
-
-  // Load incoming shared code (?share=CODE) -> Save permanently in student's IndexedDB & trigger download
-  useEffect(() => {
-    const shareParam = searchParams.get('share');
-    if (!shareParam || lastHandledShareParamRef.current === shareParam) return;
-    lastHandledShareParamRef.current = shareParam;
-
-    let active = true;
-    async function receiveFromQr() {
-      setLoadingSharedLink(true);
-      try {
-        const res = await codingApi.getSharedCode(shareParam);
-        const shared = res.data?.data;
-        if (!active || !shared?.code) {
-          toast.error('Shared code link could not be loaded');
-          return;
-        }
-
-        await saveReceivedSharedCode(shared);
-        await refreshReceivedCodes();
-
-        if (!active) return;
-        applySharedSnippetToEditor(shared, { triggerAutoDownload: true });
-        toast.success('Code received & saved to phone IndexedDB!');
-      } catch (err) {
-        if (!active) return;
-        const msg =
-          err.response?.data?.message ||
-          'This shared QR code expired after 2 minutes. Ask the presenter to generate a new QR.';
-        toast.error(msg, { duration: 4500 });
-      } finally {
-        if (active) {
-          setLoadingSharedLink(false);
-          const nextParams = new URLSearchParams(searchParams);
-          nextParams.delete('share');
-          setSearchParams(nextParams, { replace: true });
-        }
-      }
-    }
-
-    receiveFromQr();
-    return () => {
-      active = false;
-    };
-  }, [searchParams, setSearchParams, refreshReceivedCodes, applySharedSnippetToEditor]);
+  }, [handleOpenSaveModal, isSaveModalOpen, isShareModalOpen]);
 
   // Countdown tick (2:00 -> 0:00) while Share QR Modal is open
   useEffect(() => {
@@ -749,12 +632,12 @@ export default function CodingLab() {
 
   const handleCopyShareUrl = async () => {
     if (!activeShare?.fullUrl) return;
-    try {
-      await navigator.clipboard.writeText(activeShare.fullUrl);
+    const ok = await copyTextToClipboard(activeShare.fullUrl);
+    if (ok) {
       setShareLinkCopied(true);
       toast.success('Full share link copied!');
       window.setTimeout(() => setShareLinkCopied(false), 2000);
-    } catch {
+    } else {
       toast.error('Failed to copy link');
     }
   };
@@ -864,263 +747,251 @@ export default function CodingLab() {
       }`}
     >
       {/* ============================================================ */}
-      {/* TOP HEADER & ACTION CONTROLS                                 */}
+      {/* TOP HEADER & ACTION CONTROLS (Single-Line Responsive Bar)    */}
       {/* ============================================================ */}
-      <header className="bg-white dark:bg-[#0e0e0e] border border-gray-200 dark:border-neutral-800/80 rounded-2xl p-2.5 sm:px-4 sm:py-2.5 mb-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-xs dark:shadow-xl shrink-0">
-        {/* Left: Mode toggle, Problem Selector, Language Selector */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Mode Switcher: Free Playground | Learning Lessons | DSA Practice Lab */}
-          <div className="flex items-center bg-gray-100 dark:bg-[#181818] p-1 rounded-xl border border-gray-200 dark:border-neutral-800 text-xs overflow-x-auto no-scrollbar max-w-full">
-            <button
-              type="button"
-              onClick={() => setMode('playground')}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                mode === 'playground'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              <Terminal className="w-3.5 h-3.5" />
-              <span className="sm:hidden">Playground</span>
-              <span className="hidden sm:inline">Free Playground</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('learn');
-                setMobileWorkspaceTab('panel');
-              }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                mode === 'learn'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              <span className="sm:hidden">Lessons</span>
-              <span className="hidden sm:inline">Learning Lessons</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('dsa');
-                setMobileWorkspaceTab('panel');
-              }}
-              className={`px-2.5 sm:px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                mode === 'dsa'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span className="sm:hidden">DSA Lab</span>
-              <span className="hidden sm:inline">DSA Practice Lab</span>
-            </button>
-          </div>
+      <div className="w-full mb-2.5 shrink-0 @container">
+        <header className="bg-white dark:bg-[#0e0e0e] border border-gray-200 dark:border-neutral-800/80 rounded-2xl px-2 py-1.5 @[1120px]:px-3 @[1120px]:py-2 flex items-center justify-between gap-1.5 @[1120px]:gap-2 shadow-xs dark:shadow-xl overflow-x-auto no-scrollbar">
+          {/* Left: Mode toggle, Problem/Lesson Selector, Language Selector, AI Mentor */}
+          <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
+            {/* Mode Switcher: Playground | Lessons | DSA */}
+            <div className="flex items-center bg-gray-100 dark:bg-[#181818] p-0.5 rounded-xl border border-gray-200 dark:border-neutral-800 text-xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setMode('playground')}
+                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  mode === 'playground'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <Terminal className="w-3.5 h-3.5 shrink-0" />
+                <span>Playground</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('learn');
+                  setMobileWorkspaceTab('panel');
+                }}
+                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  mode === 'learn'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Lessons</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('dsa');
+                  setMobileWorkspaceTab('panel');
+                }}
+                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                  mode === 'dsa'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  DSA<span className="hidden @[1120px]:inline"> Lab</span>
+                </span>
+              </button>
+            </div>
 
-          {/* Lesson Quick Selector (in Learn Mode) */}
-          {mode === 'learn' && (
-            <button
-              type="button"
-              onClick={() => setIsLessonListOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-2 transition-all shadow-2xs cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-emerald-500" />
-              <span className="max-w-[140px] sm:max-w-[200px] truncate">
-                {activeLesson ? `${activeLesson.number}. ${activeLesson.title}` : 'Browse Lessons'}
-              </span>
-              <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500" />
-            </button>
-          )}
-
-          {/* Problem Selector (in DSA Mode) */}
-          {mode === 'dsa' && (
-            <button
-              type="button"
-              onClick={() => setIsProblemListOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-2 transition-all shadow-2xs"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-              <span className="max-w-[160px] sm:max-w-[220px] truncate">
-                {currentProblem ? currentProblem.title : 'Select Problem'}
-              </span>
-              <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500" />
-            </button>
-          )}
-
-          {/* Language Selector Dropdown */}
-          <div className="relative">
-            <select
-              value={selectedLanguage}
-              onChange={(e) => {
-                const newLang = e.target.value;
-                setSelectedLanguage(newLang);
-                localStorage.setItem('sankalp_coding_last_lang', newLang);
-              }}
-              className="appearance-none bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 rounded-xl pl-3 pr-8 py-1.5 text-xs text-gray-800 dark:text-neutral-200 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer transition-all shadow-2xs"
-            >
-              {LANGUAGES.map((lang) => (
-                <option key={lang.id} value={lang.id} className="bg-white text-gray-900 dark:bg-neutral-900 dark:text-white">
-                  {lang.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          {/* Playground & Learning AI Mentor Pill */}
-          {(mode === 'playground' || mode === 'learn') && (
-            <button
-              type="button"
-              onClick={() => {
-                setAiLessonContextTitle(
-                  mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null
-                );
-                setIsAiModalOpen(true);
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700/50 text-xs text-indigo-700 dark:text-indigo-300 font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-              <span>AI Coding Mentor</span>
-            </button>
-          )}
-        </div>
-
-        {/* Right: Actions (Run, Submit, Reset, Save, Fullscreen, Stats) */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Coding Streak & Stats Pill */}
-          <button
-            type="button"
-            onClick={() => setIsStatsOpen(true)}
-            title="View Coding Performance & Streaks"
-            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-700 dark:text-neutral-300 font-medium flex items-center gap-1.5 transition-all shadow-2xs"
-          >
-            <Flame className="w-4 h-4 text-orange-500 dark:text-orange-400 animate-pulse" />
-            <span className="font-mono font-semibold text-gray-900 dark:text-white">{currentStreak}</span>
-            <span className="text-gray-500 dark:text-neutral-500 hidden sm:inline">streak</span>
-            <span className="text-gray-400 dark:text-neutral-600 hidden sm:inline">•</span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-mono hidden sm:inline">{solvedCount} solved</span>
-          </button>
-
-          {/* Reset Code */}
-          <button
-            type="button"
-            onClick={handleResetCode}
-            title="Reset code to default template"
-            className="p-2 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors shadow-2xs"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Save Code as TXT File to Computer */}
-          <button
-            type="button"
-            onClick={handleOpenSaveModal}
-            title="Save code as .txt file to your computer (Ctrl + S)"
-            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-indigo-300 dark:border-neutral-800 dark:hover:border-indigo-700 text-gray-700 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-          >
-            <Save className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-            <span>Save</span>
-          </button>
-
-          {/* Share Code via 2-Minute QR (Panel -> Student Phone) */}
-          <button
-            type="button"
-            onClick={() => handleOpenShareModal()}
-            title="Generate 2-minute QR code to share directly to students' phones"
-            className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-          >
-            <QrCode className="w-3.5 h-3.5" />
-            <span>Share QR</span>
-          </button>
-
-          {/* Offline Received Codes in Phone IndexedDB (shown once user receives shared codes) */}
-          {receivedCodes.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setIsReceivedModalOpen(true)}
-              title="Open shared codes saved offline in browser IndexedDB"
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-            >
-              <FolderDown className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Saved</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
-                {receivedCodes.length}
-              </span>
-            </button>
-          )}
-
-          {/* Fullscreen Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            className="p-2 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors hidden sm:flex shadow-2xs"
-          >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-
-          {/* Toggle Terminal Visibility Button */}
-          <button
-            type="button"
-            onClick={() => setIsTerminalVisible(!isTerminalVisible)}
-            title={isTerminalVisible ? 'Hide Terminal (Maximize Editor Space)' : 'Show Terminal Output'}
-            className={`px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer ${
-              isTerminalVisible
-                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 font-bold'
-                : 'bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-700 dark:text-neutral-300'
-            }`}
-          >
-            <Terminal className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-            <span className="hidden sm:inline">Terminal</span>
-            {error ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-            ) : output ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            ) : null}
-          </button>
-
-          {/* Run Code Button */}
-          <button
-            type="button"
-            onClick={handleRunCode}
-            disabled={isRunning || isSubmitting}
-            title="Run Code (Ctrl + Enter)"
-            className="px-3.5 py-1.5 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-98"
-          >
-            {isRunning ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-300 dark:text-neutral-300" />
-            ) : (
-              <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+            {/* Lesson Quick Selector (in Learn Mode) */}
+            {mode === 'learn' && (
+              <button
+                type="button"
+                onClick={() => setIsLessonListOpen(true)}
+                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
+                  {activeLesson ? `${activeLesson.number}. ${activeLesson.title}` : 'Browse Lessons'}
+                </span>
+                <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
+              </button>
             )}
-            <span>{isRunning ? 'Running...' : 'Run'}</span>
-            <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-gray-800 dark:bg-neutral-900 border border-gray-700 dark:border-neutral-700 text-[10px] text-gray-300 dark:text-neutral-400 font-mono ml-1">
-              Ctrl+↵
-            </kbd>
-          </button>
 
-          {/* Submit Solution Button (Only in DSA mode) */}
-          {mode === 'dsa' && (
+            {/* Problem Selector (in DSA Mode) */}
+            {mode === 'dsa' && (
+              <button
+                type="button"
+                onClick={() => setIsProblemListOpen(true)}
+                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
+                  {currentProblem ? currentProblem.title : 'Select Problem'}
+                </span>
+                <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
+              </button>
+            )}
+
+            {/* Language Selector Dropdown */}
+            <div className="relative shrink-0">
+              <select
+                value={selectedLanguage}
+                onChange={(e) => {
+                  const newLang = e.target.value;
+                  setSelectedLanguage(newLang);
+                  localStorage.setItem('sankalp_coding_last_lang', newLang);
+                }}
+                className="appearance-none max-w-[115px] @[1120px]:max-w-none truncate bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 rounded-xl pl-2 pr-5 @[1120px]:pl-2.5 @[1120px]:pr-6 py-1.5 text-xs text-gray-800 dark:text-neutral-200 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer transition-all shadow-2xs"
+              >
+                {LANGUAGES.map((lang) => (
+                  <option key={lang.id} value={lang.id} className="bg-white text-gray-900 dark:bg-neutral-900 dark:text-white">
+                    {lang.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 absolute right-1.5 @[1120px]:right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {/* Playground & Learning AI Mentor Pill */}
+            {(mode === 'playground' || mode === 'learn') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAiLessonContextTitle(
+                    mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null
+                  );
+                  setIsAiModalOpen(true);
+                }}
+                title="Open AI Coding Mentor"
+                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700/50 text-xs text-indigo-700 dark:text-indigo-300 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                <span className="@[1200px]:hidden">AI Mentor</span>
+                <span className="hidden @[1200px]:inline">AI Coding Mentor</span>
+              </button>
+            )}
+          </div>
+
+          {/* Right: Actions (Streak, Reset, Save, Share QR, Saved, Fullscreen, Terminal, Run, Submit) */}
+          <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
+            {/* Compact Coding Streak & Stats Pill */}
             <button
               type="button"
-              onClick={handleSubmitSolution}
-              disabled={isRunning || isSubmitting}
-              title="Submit Solution against Hidden Test Cases (Ctrl + Shift + Enter)"
-              className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-98"
+              onClick={() => setIsStatsOpen(true)}
+              title={`Streak: ${currentStreak} days • Solved: ${solvedCount} (View Coding Stats)`}
+              className="px-2 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-700 dark:text-neutral-300 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
             >
-              {isSubmitting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Flame className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400 shrink-0" />
+              <span className="font-mono font-semibold text-gray-900 dark:text-white">{currentStreak}</span>
+              <span className="hidden @[1280px]:inline text-gray-500 dark:text-neutral-500">streak •</span>
+              <span className="hidden @[1280px]:inline text-emerald-600 dark:text-emerald-400 font-mono">{solvedCount} solved</span>
+            </button>
+
+            {/* Reset Code */}
+            <button
+              type="button"
+              onClick={handleResetCode}
+              title="Reset code to default template"
+              className="h-[30px] w-[30px] flex items-center justify-center rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors shadow-2xs shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Save Code as TXT/PDF File to Computer */}
+            <button
+              type="button"
+              onClick={handleOpenSaveModal}
+              title="Save code to your computer (Ctrl + S)"
+              className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-indigo-300 dark:border-neutral-800 dark:hover:border-indigo-700 text-gray-700 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400 text-xs font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+              <span>Save</span>
+            </button>
+
+            {/* Share Code via 2-Minute QR (Panel -> Student Phone) */}
+            <button
+              type="button"
+              onClick={() => handleOpenShareModal()}
+              title="Generate 2-minute QR code to share directly to students' phones"
+              className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1 @[1120px]:gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Share<span className="hidden @[1120px]:inline"> QR</span>
+              </span>
+            </button>
+
+            {/* Fullscreen Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+              className="h-[30px] w-[30px] items-center justify-center rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors hidden sm:flex shadow-2xs shrink-0 cursor-pointer"
+            >
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+
+            {/* Toggle Terminal Visibility Button */}
+            <button
+              type="button"
+              onClick={() => setIsTerminalVisible(!isTerminalVisible)}
+              title={isTerminalVisible ? 'Hide Terminal (Maximize Editor Space)' : 'Show Terminal Output'}
+              className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer ${
+                isTerminalVisible
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 font-bold'
+                  : 'bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-700 dark:text-neutral-300'
+              }`}
+            >
+              <Terminal className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
+              <span className="hidden @[1120px]:inline">Terminal</span>
+              {error ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+              ) : output ? (
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              ) : null}
+            </button>
+
+            {/* Run Code Button */}
+            <button
+              type="button"
+              onClick={handleRunCode}
+              disabled={isRunning || isSubmitting}
+              title="Run Code (Ctrl + Enter)"
+              className="px-2.5 @[1120px]:px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {isRunning ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-300 dark:text-neutral-300" />
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
               )}
-              <span>{isSubmitting ? 'Evaluating...' : 'Submit'}</span>
-              <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-emerald-700/60 border border-emerald-500/40 text-[10px] text-emerald-200 font-mono ml-1">
-                ⇧+↵
+              <span>{isRunning ? 'Running...' : 'Run'}</span>
+              <kbd className="hidden @[1280px]:inline px-1.5 py-0.5 rounded bg-gray-800 dark:bg-neutral-900 border border-gray-700 dark:border-neutral-700 text-[10px] text-gray-300 dark:text-neutral-400 font-mono ml-0.5">
+                Ctrl+↵
               </kbd>
             </button>
-          )}
-        </div>
-      </header>
+
+            {/* Submit Solution Button (Only in DSA mode) */}
+            {mode === 'dsa' && (
+              <button
+                type="button"
+                onClick={handleSubmitSolution}
+                disabled={isRunning || isSubmitting}
+                title="Submit Solution against Hidden Test Cases (Ctrl + Shift + Enter)"
+                className="px-2.5 @[1120px]:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-md whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>{isSubmitting ? 'Evaluating...' : 'Submit'}</span>
+                <kbd className="hidden @[1280px]:inline px-1.5 py-0.5 rounded bg-emerald-700/60 border border-emerald-500/40 text-[10px] text-emerald-200 font-mono ml-0.5">
+                  ⇧+↵
+                </kbd>
+              </button>
+            )}
+          </div>
+        </header>
+      </div>
 
       {/* Mobile Workspace View Switcher (in Learn & DSA modes on < lg screens) */}
       {(mode === 'learn' || mode === 'dsa') && (
@@ -1219,54 +1090,8 @@ export default function CodingLab() {
               : 'flex'
           } h-full flex-col min-h-0 gap-2 overflow-hidden`}
         >
-          {/* Loading banner while fetching scanned QR code */}
-          {loadingSharedLink && (
-            <div className="shrink-0 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
-              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-              <span>Loading shared classroom code into your SANKALP AI app...</span>
-            </div>
-          )}
-
-          {/* Instant QR Received Confirmation + 1-Tap Download .txt Banner */}
-          {receivedBanner && (
-            <div className="shrink-0 px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-bold text-emerald-900 dark:text-emerald-200 truncate">
-                    {receivedBanner.title} • Saved in Phone Offline Storage
-                  </p>
-                  <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/90 truncate">
-                    File: <span className="font-mono font-semibold">{receivedBanner.filename}</span> (stays saved even after 2-min link expires)
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    downloadCodeFile(receivedBanner.code, receivedBanner.filename);
-                    toast.success(`Downloaded "${receivedBanner.filename}"`);
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Download .txt
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReceivedBanner(null)}
-                  className="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
-                  aria-label="Dismiss banner"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Quick Informational Tip for Easy Understanding */}
-          {mode === 'playground' && !receivedBanner && (
+          {mode === 'playground' && (
             <div className="shrink-0 px-3 py-1.5 bg-white dark:bg-[#0f1118] border border-gray-200 dark:border-neutral-800/80 rounded-xl text-xs flex items-center justify-between text-gray-600 dark:text-neutral-400 select-none shadow-2xs">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
@@ -1648,144 +1473,6 @@ export default function CodingLab() {
                 </div>
               </div>
             ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* Offline Received Codes Modal (Student Phone IndexedDB History) */}
-      {isReceivedModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-150"
-          onClick={() => setIsReceivedModalOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[82vh] animate-in zoom-in-95 duration-150"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <FolderDown className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
-                    Saved Shared Codes (Phone IndexedDB)
-                  </h3>
-                  <p className="text-[11px] text-gray-500 dark:text-neutral-400">
-                    Scanned codes stay stored offline here even after 2-min link expiry
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsReceivedModalOpen(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
-              {receivedCodes.length === 0 ? (
-                <p className="text-center py-8 text-xs text-gray-400">
-                  No shared QR codes saved on this device yet.
-                </p>
-              ) : (
-                receivedCodes.map((item) => {
-                  const txtName = formatDownloadFilename(
-                    item.title || `shared_${item.shareCode || 'code'}`,
-                    '.txt',
-                    'shared_code'
-                  );
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-3.5 rounded-2xl bg-gray-50 dark:bg-neutral-900/70 border border-gray-200 dark:border-neutral-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex items-center gap-2">
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 uppercase shrink-0">
-                            {item.language}
-                          </span>
-                          <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                            {item.title || `Code ${item.shareCode}`}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-gray-400 shrink-0">
-                          {item.receivedAt
-                            ? new Date(item.receivedAt).toLocaleTimeString([], {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })
-                            : ''}
-                        </span>
-                      </div>
-
-                      <pre className="text-[11px] font-mono text-gray-600 dark:text-neutral-300 bg-white dark:bg-black/60 border border-gray-200/80 dark:border-neutral-800 rounded-xl p-2 max-h-20 overflow-hidden whitespace-pre-wrap break-words">
-                        {item.code}
-                      </pre>
-
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              applySharedSnippetToEditor(item, { triggerAutoDownload: false });
-                              setIsReceivedModalOpen(false);
-                              toast.success('Loaded saved code into editor');
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
-                          >
-                            Open in Editor
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              downloadCodeFile(item.code, txtName);
-                              toast.success(`Downloaded "${txtName}"`);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Download className="w-3 h-3" />
-                            .txt
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const pdfName = downloadCodeAsPdf({
-                                code: item.code,
-                                title: item.title || `Code ${item.shareCode}`,
-                                language: item.language,
-                                filename: item.title || `shared_${item.shareCode || 'code'}`,
-                              });
-                              toast.success(`Downloaded "${pdfName}"`);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            <FileText className="w-3 h-3" />
-                            .pdf
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteReceivedSharedCode(item.id);
-                            await refreshReceivedCodes();
-                            toast.success('Removed saved code');
-                          }}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-rose-500 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
-                          title="Delete saved code"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
           </div>
         </div>
       )}
