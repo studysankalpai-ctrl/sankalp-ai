@@ -706,7 +706,15 @@ export default function CodingLab() {
         throw new Error('Invalid share response from server');
       }
 
-      const fullUrl = `${window.location.origin}/share/${data.shareCode}`;
+      let originForQr = window.location.origin;
+      if (
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+        data.lanIp
+      ) {
+        const portPart = window.location.port ? `:${window.location.port}` : '';
+        originForQr = `${window.location.protocol}//${data.lanIp}${portPart}`;
+      }
+      const fullUrl = `${originForQr}/share/${data.shareCode}`;
       const qrDataUrl = await QRCode.toDataURL(fullUrl, {
         width: 340,
         margin: 2,

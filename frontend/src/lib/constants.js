@@ -2,11 +2,18 @@ export const APP_NAME = 'SANKALP AI';
 export const APP_TAGLINE = 'Your Personal AI University Exam Mentor';
 export const APP_DESCRIPTION = 'Understand concepts, explore previous-year papers and prepare confidently with your personal AI examination mentor.';
 
+const isLocalDevHost = (host) =>
+  host === 'localhost' ||
+  host === '127.0.0.1' ||
+  host.startsWith('192.168.') ||
+  host.startsWith('10.') ||
+  /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+  host.endsWith('.local');
+
 export const API_BASE =
   import.meta.env.VITE_API_URL ||
-  (typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:5000/api'
+  (typeof window !== 'undefined' && isLocalDevHost(window.location.hostname)
+    ? '/api'
     : 'https://sankalp-ai-sr0e.onrender.com/api');
 
 export const STUDENT_NAV = [

@@ -4,6 +4,7 @@
  */
 
 const crypto = require('crypto');
+const os = require('os');
 const CodingProblem = require('../models/CodingProblem');
 const CodingSubmission = require('../models/CodingSubmission');
 const CodingSavedCode = require('../models/CodingSavedCode');
@@ -764,6 +765,117 @@ function createRandomShareCode(length = 6) {
   return out;
 }
 
+function getLocalLanIp() {
+  try {
+    const nets = os.networkInterfaces();
+    for (const entries of Object.values(nets || {})) {
+      for (const iface of entries || []) {
+        if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('169.254.')) {
+          return iface.address;
+        }
+      }
+    }
+  } catch {
+    // ignore OS network interface errors
+  }
+  return null;
+}
+
+function escapePdfText(text) {
+  return String(text || '')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function buildSimpleCodePdfBuffer({ title = 'Shared Classroom Code', language = 'code', code = '' }) {
+  const normalizedLines = String(code || '').replace(/\r\n/g, '\n').replace(/\t/g, '  ').split('\n');
+  const numDigits = String(normalizedLines.length).length;
+  const maxCols = 84;
+  const displayLines = [];
+
+  for (let i = 0; i < normalizedLines.length; i += 1) {
+    const prefix = `${String(i + 1).padStart(numDigits, ' ')} | `;
+    const rawLine = normalizedLines[i] || '';
+    if (prefix.length + rawLine.length <= maxCols) {
+      displayLines.push(`${prefix}${rawLine}`);
+    } else {
+      const contentWidth = Math.max(20, maxCols - prefix.length);
+      for (let pos = 0; pos < rawLine.length; pos += contentWidth) {
+        const chunk = rawLine.slice(pos, pos + contentWidth);
+        displayLines.push(`${pos === 0 ? prefix : ' '.repeat(prefix.length)}${chunk}`);
+      }
+    }
+  }
+
+  const linesPerPage = 54;
+  const pagesLines = [];
+  for (let i = 0; i < Math.max(1, displayLines.length); i += linesPerPage) {
+    pagesLines.push(displayLines.slice(i, i + linesPerPage));
+  }
+
+  const totalPages = pagesLines.length;
+  const objects = [];
+  // Obj 1: Catalog, Obj 2: Pages (placeholder), Obj 3: Helvetica-Bold, Obj 4: Courier
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
+  objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>';
+
+  const pageRefs = [];
+  let nextObjId = 5;
+
+  for (let p = 0; p < totalPages; p += 1) {
+    const pageObjId = nextObjId++;
+    const streamObjId = nextObjId++;
+    pageRefs.push(`${pageObjId} 0 R`);
+
+    const ops = [];
+    // Dark banner at top of A4 page (842pt tall)
+    ops.push('0.07 0.09 0.15 rg 0 796 595 46 re f');
+    ops.push('BT /F1 11 Tf 1 1 1 rg 36 815 Td (' + escapePdfText(String(title).slice(0, 68)) + ') Tj ET');
+    ops.push('BT /F1 9 Tf 0.78 0.82 0.99 rg 505 815 Td (' + escapePdfText(String(language).toUpperCase()) + ') Tj ET');
+
+    // Monospace code body
+    ops.push('BT /F2 9.5 Tf 0.1 0.1 0.12 rg 36 772 Td 13 TL');
+    for (const line of pagesLines[p]) {
+      ops.push('(' + escapePdfText(line) + ') Tj T*');
+    }
+    ops.push('ET');
+
+    // Footer
+    ops.push(`BT /F1 8 Tf 0.45 0.45 0.5 rg 36 22 Td (SANKALP AI - Classroom Code Export   |   Page ${p + 1} of ${totalPages}) Tj ET`);
+
+    const streamStr = ops.join('\n');
+    const streamLen = Buffer.byteLength(streamStr, 'latin1');
+    objects[pageObjId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${streamObjId} 0 R >>`;
+    objects[streamObjId] = `<< /Length ${streamLen} >>\nstream\n${streamStr}\nendstream`;
+  }
+
+  objects[2] = `<< /Type /Pages /Kids [${pageRefs.join(' ')}] /Count ${totalPages} >>`;
+
+  const chunks = [Buffer.from('%PDF-1.4\n', 'latin1')];
+  let byteOffset = chunks[0].length;
+  const offsets = [0];
+
+  for (let id = 1; id < objects.length; id += 1) {
+    offsets[id] = byteOffset;
+    const body = Buffer.from(`${id} 0 obj\n${objects[id]}\nendobj\n`, 'latin1');
+    chunks.push(body);
+    byteOffset += body.length;
+  }
+
+  const xrefStart = byteOffset;
+  let xref = `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id += 1) {
+    xref += `${String(offsets[id]).padStart(10, '0')} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  chunks.push(Buffer.from(xref, 'latin1'));
+
+  return Buffer.concat(chunks);
+}
+
 /**
  * 10. Create / Refresh 2-Minute Ephemeral Classroom Code Share
  */
@@ -807,6 +919,7 @@ const createSharedSnippet = async (req, res, next) => {
             mode: updated.mode,
             expiresAt: updated.expires_at,
             ttlSeconds: Math.round(SHARE_TTL_MS / 1000),
+            lanIp: getLocalLanIp(),
           },
           'Shared QR updated for another 2 minutes'
         );
@@ -841,6 +954,7 @@ const createSharedSnippet = async (req, res, next) => {
         mode: created.mode,
         expiresAt: created.expires_at,
         ttlSeconds: Math.round(SHARE_TTL_MS / 1000),
+        lanIp: getLocalLanIp(),
       },
       'Code shared! QR valid for 2 minutes'
     );
@@ -898,7 +1012,55 @@ const getSharedSnippet = async (req, res, next) => {
 };
 
 /**
- * 12. Get Language Configs & Starter Templates
+ * 12. Download Shared Classroom Code directly as .txt or .pdf HTTP Attachment
+ * Works reliably across mobile phone browsers, QR scanners & WebViews
+ */
+const downloadSharedSnippet = async (req, res, next) => {
+  try {
+    const shareCode = String(req.params.code || '').trim().toUpperCase();
+    const format = String(req.query.format || 'txt').trim().toLowerCase() === 'pdf' ? 'pdf' : 'txt';
+    if (!shareCode) {
+      return errorResponse(res, 'Share code is required.', 400);
+    }
+
+    const doc = await CodingSharedSnippet.findOne({ share_code: shareCode }).lean();
+    if (!doc || new Date(doc.expires_at).getTime() <= Date.now()) {
+      if (doc) CodingSharedSnippet.deleteOne({ _id: doc._id }).catch(() => {});
+      return errorResponse(res, 'This 2-minute shared QR link has expired.', 410);
+    }
+
+    const rawBase = String(doc.title || `shared_${doc.share_code}`).trim();
+    const safeBase =
+      rawBase
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, '_')
+        .replace(/\s+/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^[._]+|[._]+$/g, '') || `shared_${doc.share_code}`;
+
+    if (format === 'pdf') {
+      const pdfBuf = buildSimpleCodePdfBuffer({
+        title: doc.title || `${String(doc.language || 'Code').toUpperCase()} Program`,
+        language: doc.language,
+        code: doc.code,
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeBase}.pdf"`);
+      res.setHeader('Content-Length', pdfBuf.length);
+      return res.send(pdfBuf);
+    }
+
+    const textBuf = Buffer.from(String(doc.code || ''), 'utf8');
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeBase}.txt"`);
+    res.setHeader('Content-Length', textBuf.length);
+    return res.send(textBuf);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 13. Get Language Configs & Starter Templates
  */
 const getLanguageConfigs = (req, res) => {
   return successResponse(res, LANGUAGE_CONFIG, 'Language configurations retrieved');
@@ -916,5 +1078,6 @@ module.exports = {
   requestAiAssist,
   createSharedSnippet,
   getSharedSnippet,
+  downloadSharedSnippet,
   getLanguageConfigs,
 };

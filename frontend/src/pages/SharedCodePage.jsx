@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { codingApi } from '../lib/api';
+import { API_BASE } from '../lib/constants';
 import {
   downloadCodeAsPdf,
   downloadCodeFile,
@@ -98,22 +99,61 @@ export default function SharedCodePage() {
     );
   }, [snippet]);
 
-  const handleDownloadTxt = () => {
-    if (!snippet?.code) return;
-    const fileName = formatDownloadFilename(baseFileName, '.txt', 'shared_code');
-    downloadCodeFile(snippet.code, fileName);
-    toast.success(`Downloaded "${fileName}"`);
+  const txtFileName = useMemo(
+    () => formatDownloadFilename(baseFileName, '.txt', 'shared_code'),
+    [baseFileName]
+  );
+  const pdfFileName = useMemo(
+    () => formatDownloadFilename(baseFileName, '.pdf', 'shared_code'),
+    [baseFileName]
+  );
+
+  const canUseLiveServerDownload = () => {
+    if (!snippet?.shareCode || fromOfflineCache) return false;
+    if (!snippet.expiresAt) return true;
+    return new Date(snippet.expiresAt).getTime() > Date.now() + 2500;
   };
 
-  const handleDownloadPdf = () => {
+  const txtServerUrl = snippet?.shareCode
+    ? `${API_BASE}/coding/share/${encodeURIComponent(snippet.shareCode)}/download?format=txt`
+    : '#';
+  const pdfServerUrl = snippet?.shareCode
+    ? `${API_BASE}/coding/share/${encodeURIComponent(snippet.shareCode)}/download?format=pdf`
+    : '#';
+
+  const handleDownloadTxt = (e) => {
     if (!snippet?.code) return;
-    const fileName = downloadCodeAsPdf({
-      code: snippet.code,
-      title: snippet.title || `${String(snippet.language || 'Code').toUpperCase()} Program`,
-      language: snippet.language,
-      filename: baseFileName,
-    });
-    toast.success(`Downloaded "${fileName}"`);
+    if (canUseLiveServerDownload()) {
+      toast.success(`Downloading "${txtFileName}"`);
+      return;
+    }
+    e.preventDefault();
+    try {
+      downloadCodeFile(snippet.code, txtFileName);
+      toast.success(`Downloaded "${txtFileName}"`);
+    } catch {
+      toast.error('Unable to download TXT file');
+    }
+  };
+
+  const handleDownloadPdf = (e) => {
+    if (!snippet?.code) return;
+    if (canUseLiveServerDownload()) {
+      toast.success(`Downloading "${pdfFileName}"`);
+      return;
+    }
+    e.preventDefault();
+    try {
+      const fileName = downloadCodeAsPdf({
+        code: snippet.code,
+        title: snippet.title || `${String(snippet.language || 'Code').toUpperCase()} Program`,
+        language: snippet.language,
+        filename: baseFileName,
+      });
+      toast.success(`Downloaded "${fileName}"`);
+    } catch {
+      toast.error('Unable to generate PDF');
+    }
   };
 
   const handleCopy = async () => {
@@ -192,23 +232,25 @@ export default function SharedCodePage() {
 
           {/* Primary Download & Copy Actions */}
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
+            <a
+              href={txtServerUrl}
+              download={txtFileName}
               onClick={handleDownloadTxt}
               className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Download TXT</span>
-            </button>
+            </a>
 
-            <button
-              type="button"
+            <a
+              href={pdfServerUrl}
+              download={pdfFileName}
               onClick={handleDownloadPdf}
               className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Download PDF</span>
-            </button>
+            </a>
 
             <button
               type="button"
