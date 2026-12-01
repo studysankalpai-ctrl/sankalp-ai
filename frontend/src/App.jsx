@@ -56,6 +56,7 @@ const CodingLab = lazy(() => import('./pages/CodingLab'));
 const BusinessLab = lazy(() => import('./pages/BusinessLab'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const TermsConditions = lazy(() => import('./pages/TermsConditions'));
+const SharedCodePage = lazy(() => import('./pages/SharedCodePage'));
 
 // Lazy load Admin Portal (zero overhead for regular students & mobile visitors)
 const AdminLayout = lazy(() => import('./components/layout/AdminLayout'));
@@ -120,6 +121,9 @@ export default function App() {
           <Route path="/privacy-policy" element={<Navigate to="/privacy" replace />} />
           <Route path="/terms" element={<TermsConditions />} />
           <Route path="/terms-and-conditions" element={<Navigate to="/terms" replace />} />
+
+          {/* Standalone Clean Browser View for QR Shared Classroom Code */}
+          <Route path="/share/:code" element={<SharedCodePage />} />
 
           {/* Student Web App (No student registration/login) */}
           <Route element={<AppLayout />}>

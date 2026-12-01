@@ -788,6 +788,9 @@ const createSharedSnippet = async (req, res, next) => {
 
     const expiresAt = new Date(Date.now() + SHARE_TTL_MS);
 
+    // Quietly purge any expired 2-min shares without waiting for background sweep
+    CodingSharedSnippet.deleteMany({ expires_at: { $lte: new Date() } }).catch(() => {});
+
     if (existingCode) {
       const updated = await CodingSharedSnippet.findOneAndUpdate(
         { share_code: existingCode, expires_at: { $gt: new Date() } },

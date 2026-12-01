@@ -96,6 +96,27 @@ export async function getAllReceivedSharedCodes() {
   }
 }
 
+export async function getReceivedSharedCode(id) {
+  if (!id) return null;
+  const targetId = String(id).trim().toUpperCase();
+
+  try {
+    const db = await openCodingDB();
+    const hit = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(targetId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (hit) return hit;
+  } catch {
+    // ignore IndexedDB read error and try localStorage fallback
+  }
+
+  return readLsFallback().find((item) => item.id === targetId) || null;
+}
+
 export async function deleteReceivedSharedCode(id) {
   if (!id) return;
   try {

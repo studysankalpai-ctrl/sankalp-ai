@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Save,
   Download,
+  FileText,
   QrCode,
   Copy,
   Check,
@@ -46,6 +47,7 @@ import {
   formatDownloadFilename,
   getLanguageExtension,
   downloadCodeFile,
+  downloadCodeAsPdf,
 } from '../lib/codeFileExport';
 import {
   saveReceivedSharedCode,
@@ -511,7 +513,16 @@ export default function CodingLab() {
     });
     const finalName = formatDownloadFilename(saveFileName, saveFileExt, defaultBase);
 
-    downloadCodeFile(code, finalName);
+    if (saveFileExt === '.pdf') {
+      downloadCodeAsPdf({
+        code,
+        title: saveFileName || defaultBase,
+        language: selectedLanguage,
+        filename: finalName,
+      });
+    } else {
+      downloadCodeFile(code, finalName);
+    }
     setIsSaveModalOpen(false);
     toast.success(`Saved "${finalName}" to your computer!`);
 
@@ -695,7 +706,7 @@ export default function CodingLab() {
         throw new Error('Invalid share response from server');
       }
 
-      const fullUrl = `${window.location.origin}/coding-lab?share=${data.shareCode}`;
+      const fullUrl = `${window.location.origin}/share/${data.shareCode}`;
       const qrDataUrl = await QRCode.toDataURL(fullUrl, {
         width: 340,
         margin: 2,
@@ -1426,7 +1437,18 @@ export default function CodingLab() {
                         : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
                     }`}
                   >
-                    .txt (Text File)
+                    .txt (Text)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSaveFileExt('.pdf')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      saveFileExt === '.pdf'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
+                    }`}
+                  >
+                    .pdf (PDF)
                   </button>
                   {getLanguageExtension(selectedLanguage) !== '.txt' && (
                     <button
@@ -1501,7 +1523,7 @@ export default function CodingLab() {
                     Scan QR on Phone
                   </h3>
                   <p className="text-[11px] text-gray-500 dark:text-neutral-400">
-                    Opens in SANKALP AI, saves in phone IndexedDB &amp; downloads .txt
+                    Opens in browser as clean code with Download TXT &amp; PDF
                   </p>
                 </div>
               </div>
@@ -1540,8 +1562,8 @@ export default function CodingLab() {
                     <Clock className="w-3.5 h-3.5" />
                     <span>
                       {shareSecondsLeft === 0
-                        ? 'Expired (Auto-Deleted)'
-                        : `Auto-Delete in ${formatCountdown(shareSecondsLeft)}`}
+                        ? 'Expired (2:00)'
+                        : `Valid for ${formatCountdown(shareSecondsLeft)}`}
                     </span>
                   </div>
                 </div>
@@ -1719,6 +1741,22 @@ export default function CodingLab() {
                           >
                             <Download className="w-3 h-3" />
                             .txt
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const pdfName = downloadCodeAsPdf({
+                                code: item.code,
+                                title: item.title || `Code ${item.shareCode}`,
+                                language: item.language,
+                                filename: item.title || `shared_${item.shareCode || 'code'}`,
+                              });
+                              toast.success(`Downloaded "${pdfName}"`);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText className="w-3 h-3" />
+                            .pdf
                           </button>
                         </div>
 

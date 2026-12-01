@@ -1,6 +1,8 @@
 /**
- * Utilities for exporting Coding Lab editor source code directly to the user's computer as .txt (or source) files.
+ * Utilities for exporting Coding Lab editor source code directly to the user's computer as .txt or .pdf files.
  */
+
+import { jsPDF } from 'jspdf';
 
 const LANG_EXT_MAP = {
   c: '.c',
@@ -75,4 +77,77 @@ export function downloadCodeFile(content, filename) {
   window.setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1500);
+}
+
+/**
+ * Exports source code cleanly as a crisp vector A4 PDF with line numbers and page footers
+ */
+export function downloadCodeAsPdf({ code, title = 'Classroom Code', language = 'text', filename }) {
+  const safeCode = typeof code === 'string' ? code : String(code ?? '');
+  const pdfName = formatDownloadFilename(filename || title || 'shared_code', '.pdf', 'shared_code');
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const marginX = 14;
+  const usableWidth = pageWidth - marginX * 2;
+  const topY = 24;
+  const bottomLimit = pageHeight - 16;
+
+  const drawHeader = () => {
+    doc.setFillColor(17, 24, 39);
+    doc.rect(0, 0, pageWidth, 16, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(String(title || 'Shared Classroom Code').slice(0, 75), marginX, 10.5);
+
+    doc.setFontSize(8.5);
+    doc.setTextColor(199, 210, 254);
+    doc.text(String(language || 'code').toUpperCase(), pageWidth - marginX, 10.5, { align: 'right' });
+  };
+
+  drawHeader();
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(24, 24, 27);
+
+  const rawLines = safeCode.replace(/\r\n/g, '\n').replace(/\t/g, '  ').split('\n');
+  const numDigits = String(rawLines.length).length;
+  const lineHeight = 4.4;
+  let y = topY;
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const linePrefix = `${String(i + 1).padStart(numDigits, ' ')} | `;
+    // Strip control/non-Latin chars that cause jsPDF Courier glyphs to break
+    const printableLine = rawLines[i].replace(/[^\x20-\x7E]/g, ' ');
+    const wrapped = doc.splitTextToSize(`${linePrefix}${printableLine}`, usableWidth);
+
+    for (let j = 0; j < wrapped.length; j += 1) {
+      if (y + lineHeight > bottomLimit) {
+        doc.addPage();
+        drawHeader();
+        doc.setFont('courier', 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(24, 24, 27);
+        y = topY;
+      }
+      doc.text(wrapped[j], marginX, y);
+      y += lineHeight;
+    }
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(113, 113, 122);
+    doc.text('SANKALP AI • Classroom Code Export', marginX, pageHeight - 7);
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - marginX, pageHeight - 7, { align: 'right' });
+  }
+
+  doc.save(pdfName);
+  return pdfName;
 }
