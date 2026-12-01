@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sankalp-ai-v1.0.0';
+const CACHE_NAME = 'sankalp-ai-v1.0.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -40,7 +40,27 @@ self.addEventListener('activate', (event) => {
 // Fetch: Strategy depending on request type
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  const url = new URL(request.url);
+
+  // Only handle standard HTTP(S) GET requests (ignores chrome-extension://, data:, blob:, POST, etc.)
+  if (request.method !== 'GET') {
+    return;
+  }
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    return;
+  }
+
+  // Only intercept same-origin requests (never cache third-party CDNs, Cloudinary PDFs, or Chrome extensions)
+  if (url.origin !== self.location.origin) {
+    return;
+  }
 
   // 1. Never cache API calls (live backend communication, AI mentor, Groq)
   if (url.pathname.startsWith('/api/')) {
@@ -52,9 +72,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.status === 200) {
+          if (response && response.status === 200 && response.type === 'basic') {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone).catch(() => {}));
           }
           return response;
         })
@@ -78,9 +98,15 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => {
         const fetchPromise = fetch(request)
           .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
+            if (
+              networkResponse &&
+              networkResponse.status === 200 &&
+              networkResponse.type === 'basic'
+            ) {
               const clone = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(request, clone).catch(() => {}));
             }
             return networkResponse;
           })

@@ -1,10 +1,19 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import QRCode from 'qrcode';
 import {
   Play,
   CheckCircle2,
   RotateCcw,
   Save,
+  Download,
+  QrCode,
+  Copy,
+  Check,
+  RefreshCw,
+  Clock,
+  FolderDown,
+  Trash2,
   Maximize2,
   Minimize2,
   Flame,
@@ -32,6 +41,17 @@ import CodingStatsModal from '../components/coding/CodingStatsModal';
 import AiAssistantPanel from '../components/coding/AiAssistantPanel';
 
 import { codingApi } from '../lib/api';
+import {
+  buildDefaultCodeFilename,
+  formatDownloadFilename,
+  getLanguageExtension,
+  downloadCodeFile,
+} from '../lib/codeFileExport';
+import {
+  saveReceivedSharedCode,
+  getAllReceivedSharedCodes,
+  deleteReceivedSharedCode,
+} from '../lib/codingStorage';
 import { getLessonsForLanguage } from '../data/lessons';
 import { getStudentId } from '../lib/studentIdentity';
 import useAppStore from '../store/appStore';
@@ -83,6 +103,7 @@ const LANGUAGES = [
 export default function CodingLab() {
   const { slug } = useParams();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { groqApiKey } = useAppStore();
 
   const studentId = useMemo(() => getStudentId(), []);
@@ -127,6 +148,23 @@ export default function CodingLab() {
   const [isLessonListOpen, setIsLessonListOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isAiModalOpen, setIsAiModalOpen] = useState(false);
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [saveFileName, setSaveFileName] = useState('');
+  const [saveFileExt, setSaveFileExt] = useState('.txt');
+  const saveInputRef = useRef(null);
+
+  // Classroom 2-Minute QR Share & Phone IndexedDB Receive State
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isSharingLoading, setIsSharingLoading] = useState(false);
+  const [activeShare, setActiveShare] = useState(null);
+  const [shareSecondsLeft, setShareSecondsLeft] = useState(0);
+  const [shareLinkCopied, setShareLinkCopied] = useState(false);
+  const [receivedBanner, setReceivedBanner] = useState(null);
+  const [loadingSharedLink, setLoadingSharedLink] = useState(false);
+  const [receivedCodes, setReceivedCodes] = useState([]);
+  const [isReceivedModalOpen, setIsReceivedModalOpen] = useState(false);
+  const pendingSharedLoadRef = useRef(null);
+  const lastHandledShareParamRef = useRef(null);
 
   // Language Learning Lessons State
   const currentLessonTrack = useMemo(() => getLessonsForLanguage(selectedLanguage), [selectedLanguage]);
@@ -209,6 +247,15 @@ export default function CodingLab() {
     setExecutionStats(null);
     setTestResults(null);
     setConsoleTab('console');
+
+    if (pendingSharedLoadRef.current) {
+      const pending = pendingSharedLoadRef.current;
+      if (mode === 'playground' && selectedLanguage === pending.language) {
+        pendingSharedLoadRef.current = null;
+        setCode(pending.code);
+        return;
+      }
+    }
 
     if (mode === 'playground') {
       const savedPlayground = localStorage.getItem(`sankalp_draft_playground_${selectedLanguage}`);
@@ -436,19 +483,267 @@ export default function CodingLab() {
     }
   };
 
-  // Save draft explicitly to backend
-  const handleSaveDraft = async () => {
-    try {
-      await codingApi.saveCode({
+  // Open Save-to-Computer (.txt) modal pre-filled with sensible filename
+  const handleOpenSaveModal = useCallback(() => {
+    if (!code || code.trim().length === 0) {
+      toast.error('Editor is empty. Write some code first!');
+      return;
+    }
+    const defaultBase = buildDefaultCodeFilename({
+      mode,
+      activeLesson,
+      currentProblem,
+      language: selectedLanguage,
+    });
+    setSaveFileName(defaultBase);
+    setSaveFileExt('.txt');
+    setIsSaveModalOpen(true);
+  }, [code, mode, activeLesson, currentProblem, selectedLanguage]);
+
+  // Download code as a .txt (or language source) file directly to computer + backup draft quietly
+  const handleConfirmSaveFile = (e) => {
+    if (e) e.preventDefault();
+    const defaultBase = buildDefaultCodeFilename({
+      mode,
+      activeLesson,
+      currentProblem,
+      language: selectedLanguage,
+    });
+    const finalName = formatDownloadFilename(saveFileName, saveFileExt, defaultBase);
+
+    downloadCodeFile(code, finalName);
+    setIsSaveModalOpen(false);
+    toast.success(`Saved "${finalName}" to your computer!`);
+
+    // Also keep cloud draft backed up quietly without blocking local save
+    codingApi
+      .saveCode({
         studentId,
         problemId: mode === 'dsa' ? currentProblem?._id : undefined,
         language: selectedLanguage,
         code,
-      });
-      toast.success('Draft saved securely to your account');
-    } catch (err) {
-      toast.error('Failed to save draft');
+      })
+      .catch(() => {});
+  };
+
+  // Focus and select filename input when Save modal opens
+  useEffect(() => {
+    if (isSaveModalOpen) {
+      const id = window.setTimeout(() => {
+        saveInputRef.current?.focus();
+        saveInputRef.current?.select();
+      }, 30);
+      return () => window.clearTimeout(id);
     }
+  }, [isSaveModalOpen]);
+
+  // Capture Ctrl+S / Cmd+S and Escape across Coding Lab modals cleanly
+  useEffect(() => {
+    const onWindowKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (isSaveModalOpen) setIsSaveModalOpen(false);
+        if (isShareModalOpen) setIsShareModalOpen(false);
+        if (isReceivedModalOpen) setIsReceivedModalOpen(false);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        if (!isSaveModalOpen) handleOpenSaveModal();
+      }
+    };
+    window.addEventListener('keydown', onWindowKeyDown);
+    return () => window.removeEventListener('keydown', onWindowKeyDown);
+  }, [handleOpenSaveModal, isSaveModalOpen, isShareModalOpen, isReceivedModalOpen]);
+
+  const refreshReceivedCodes = useCallback(async () => {
+    const list = await getAllReceivedSharedCodes();
+    setReceivedCodes(list);
+  }, []);
+
+  useEffect(() => {
+    refreshReceivedCodes();
+  }, [refreshReceivedCodes]);
+
+  const applySharedSnippetToEditor = useCallback((snippet, { triggerAutoDownload = false } = {}) => {
+    const lang = snippet.language || 'c';
+    const textFilename = formatDownloadFilename(
+      snippet.title || `shared_${snippet.shareCode || 'code'}`,
+      '.txt',
+      'shared_code'
+    );
+
+    localStorage.setItem(`sankalp_draft_playground_${lang}`, snippet.code);
+    localStorage.setItem('sankalp_coding_last_lang', lang);
+    pendingSharedLoadRef.current = {
+      language: lang,
+      code: snippet.code,
+      customInput: snippet.customInput || '',
+    };
+
+    setSelectedLanguage(lang);
+    setMode('playground');
+    setMobileWorkspaceTab('editor');
+    setCode(snippet.code);
+    if (snippet.customInput) setCustomInput(snippet.customInput);
+
+    setReceivedBanner({
+      shareCode: snippet.shareCode,
+      title: snippet.title || `${lang.toUpperCase()} Shared Code`,
+      language: lang,
+      filename: textFilename,
+      code: snippet.code,
+    });
+
+    if (triggerAutoDownload) {
+      try {
+        downloadCodeFile(snippet.code, textFilename);
+      } catch {
+        // Fallback 1-tap Download .txt button stays visible in receivedBanner
+      }
+    }
+  }, []);
+
+  // Load incoming shared code (?share=CODE) -> Save permanently in student's IndexedDB & trigger download
+  useEffect(() => {
+    const shareParam = searchParams.get('share');
+    if (!shareParam || lastHandledShareParamRef.current === shareParam) return;
+    lastHandledShareParamRef.current = shareParam;
+
+    let active = true;
+    async function receiveFromQr() {
+      setLoadingSharedLink(true);
+      try {
+        const res = await codingApi.getSharedCode(shareParam);
+        const shared = res.data?.data;
+        if (!active || !shared?.code) {
+          toast.error('Shared code link could not be loaded');
+          return;
+        }
+
+        await saveReceivedSharedCode(shared);
+        await refreshReceivedCodes();
+
+        if (!active) return;
+        applySharedSnippetToEditor(shared, { triggerAutoDownload: true });
+        toast.success('Code received & saved to phone IndexedDB!');
+      } catch (err) {
+        if (!active) return;
+        const msg =
+          err.response?.data?.message ||
+          'This shared QR code expired after 2 minutes. Ask the presenter to generate a new QR.';
+        toast.error(msg, { duration: 4500 });
+      } finally {
+        if (active) {
+          setLoadingSharedLink(false);
+          const nextParams = new URLSearchParams(searchParams);
+          nextParams.delete('share');
+          setSearchParams(nextParams, { replace: true });
+        }
+      }
+    }
+
+    receiveFromQr();
+    return () => {
+      active = false;
+    };
+  }, [searchParams, setSearchParams, refreshReceivedCodes, applySharedSnippetToEditor]);
+
+  // Countdown tick (2:00 -> 0:00) while Share QR Modal is open
+  useEffect(() => {
+    if (!isShareModalOpen || !activeShare?.expiresAt) return;
+    const updateTick = () => {
+      const secs = Math.max(
+        0,
+        Math.ceil((new Date(activeShare.expiresAt).getTime() - Date.now()) / 1000)
+      );
+      setShareSecondsLeft(secs);
+    };
+    updateTick();
+    const timer = window.setInterval(updateTick, 500);
+    return () => window.clearInterval(timer);
+  }, [isShareModalOpen, activeShare?.expiresAt]);
+
+  const handleOpenShareModal = async (reuseShareCode = null) => {
+    if (!code || code.trim().length === 0) {
+      toast.error('Editor is empty. Write some code before sharing!');
+      return;
+    }
+
+    setIsShareModalOpen(true);
+    setIsSharingLoading(true);
+    setShareLinkCopied(false);
+
+    try {
+      const shareTitle =
+        mode === 'learn' && activeLesson?.title
+          ? activeLesson.title
+          : mode === 'dsa' && currentProblem?.title
+          ? currentProblem.title
+          : `${selectedLanguage.toUpperCase()} Snippet`;
+
+      const res = await codingApi.shareCode({
+        language: selectedLanguage,
+        code,
+        customInput,
+        mode,
+        title: shareTitle,
+        ...(typeof reuseShareCode === 'string' && reuseShareCode ? { shareCode: reuseShareCode } : {}),
+      });
+
+      const data = res.data?.data;
+      if (!data?.shareCode) {
+        throw new Error('Invalid share response from server');
+      }
+
+      const fullUrl = `${window.location.origin}/coding-lab?share=${data.shareCode}`;
+      const qrDataUrl = await QRCode.toDataURL(fullUrl, {
+        width: 340,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: {
+          dark: '#000000',
+          light: '#ffffff',
+        },
+      });
+
+      setActiveShare({
+        shareCode: data.shareCode,
+        fullUrl,
+        qrDataUrl,
+        expiresAt: data.expiresAt,
+        language: data.language,
+        title: data.title,
+      });
+      setShareSecondsLeft(data.ttlSeconds || 120);
+      toast.success(
+        reuseShareCode
+          ? 'QR code updated & timer reset to 2 minutes!'
+          : 'QR generated! Valid for 2 minutes'
+      );
+    } catch (err) {
+      toast.error(err.response?.data?.message || err.message || 'Failed to generate Share QR');
+      if (!activeShare) setIsShareModalOpen(false);
+    } finally {
+      setIsSharingLoading(false);
+    }
+  };
+
+  const handleCopyShareUrl = async () => {
+    if (!activeShare?.fullUrl) return;
+    try {
+      await navigator.clipboard.writeText(activeShare.fullUrl);
+      setShareLinkCopied(true);
+      toast.success('Full share link copied!');
+      window.setTimeout(() => setShareLinkCopied(false), 2000);
+    } catch {
+      toast.error('Failed to copy link');
+    }
+  };
+
+  const formatCountdown = (totalSeconds) => {
+    const mins = Math.floor(Math.max(0, totalSeconds) / 60);
+    const secs = Math.max(0, totalSeconds) % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   // Toggle Fullscreen
@@ -698,15 +993,43 @@ export default function CodingLab() {
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
 
-          {/* Save Draft */}
+          {/* Save Code as TXT File to Computer */}
           <button
             type="button"
-            onClick={handleSaveDraft}
-            title="Save code to account"
-            className="p-2 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors shadow-2xs"
+            onClick={handleOpenSaveModal}
+            title="Save code as .txt file to your computer (Ctrl + S)"
+            className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-indigo-300 dark:border-neutral-800 dark:hover:border-indigo-700 text-gray-700 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400 text-xs font-medium flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
+            <Save className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+            <span>Save</span>
           </button>
+
+          {/* Share Code via 2-Minute QR (Panel -> Student Phone) */}
+          <button
+            type="button"
+            onClick={() => handleOpenShareModal()}
+            title="Generate 2-minute QR code to share directly to students' phones"
+            className="px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Share QR</span>
+          </button>
+
+          {/* Offline Received Codes in Phone IndexedDB (shown once user receives shared codes) */}
+          {receivedCodes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsReceivedModalOpen(true)}
+              title="Open shared codes saved offline in browser IndexedDB"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            >
+              <FolderDown className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Saved</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
+                {receivedCodes.length}
+              </span>
+            </button>
+          )}
 
           {/* Fullscreen Toggle */}
           <button
@@ -877,8 +1200,54 @@ export default function CodingLab() {
               : 'flex'
           } h-full flex-col min-h-0 gap-2 overflow-hidden`}
         >
+          {/* Loading banner while fetching scanned QR code */}
+          {loadingSharedLink && (
+            <div className="shrink-0 px-3 py-2 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              <span>Loading shared classroom code into your SANKALP AI app...</span>
+            </div>
+          )}
+
+          {/* Instant QR Received Confirmation + 1-Tap Download .txt Banner */}
+          {receivedBanner && (
+            <div className="shrink-0 px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-bold text-emerald-900 dark:text-emerald-200 truncate">
+                    {receivedBanner.title} • Saved in Phone Offline Storage
+                  </p>
+                  <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/90 truncate">
+                    File: <span className="font-mono font-semibold">{receivedBanner.filename}</span> (stays saved even after 2-min link expires)
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCodeFile(receivedBanner.code, receivedBanner.filename);
+                    toast.success(`Downloaded "${receivedBanner.filename}"`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download .txt
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceivedBanner(null)}
+                  className="p-1 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 cursor-pointer"
+                  aria-label="Dismiss banner"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Quick Informational Tip for Easy Understanding */}
-          {mode === 'playground' && (
+          {mode === 'playground' && !receivedBanner && (
             <div className="shrink-0 px-3 py-1.5 bg-white dark:bg-[#0f1118] border border-gray-200 dark:border-neutral-800/80 rounded-xl text-xs flex items-center justify-between text-gray-600 dark:text-neutral-400 select-none shadow-2xs">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
@@ -902,6 +1271,7 @@ export default function CodingLab() {
               onChange={handleCodeChange}
               onRun={handleRunCode}
               onSubmit={mode === 'dsa' ? handleSubmitSolution : undefined}
+              onSave={handleOpenSaveModal}
               errorText={error}
               fontSize={fontSize}
             />
@@ -981,6 +1351,398 @@ export default function CodingLab() {
         onClose={() => setIsStatsOpen(false)}
         studentId={studentId}
       />
+
+      {/* Save Code to Computer Modal (.txt direct download) */}
+      {isSaveModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setIsSaveModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmSaveFile}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-2xl p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                  <Download className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                    Save Code to Computer
+                  </h3>
+                  <p className="text-[11px] text-gray-500 dark:text-neutral-400">
+                    Enter file name and download directly as a file
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSaveModalOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label
+                  htmlFor="coding-lab-save-filename"
+                  className="block text-xs font-semibold text-gray-700 dark:text-neutral-300 mb-1.5"
+                >
+                  File Name
+                </label>
+                <div className="flex items-center rounded-xl border border-gray-200 dark:border-neutral-700 bg-gray-50 dark:bg-[#181818] focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 overflow-hidden">
+                  <input
+                    id="coding-lab-save-filename"
+                    ref={saveInputRef}
+                    type="text"
+                    value={saveFileName}
+                    onChange={(e) => setSaveFileName(e.target.value)}
+                    placeholder="Enter file name (e.g. prime_number)"
+                    className="flex-1 bg-transparent px-3 py-2.5 text-sm font-medium text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+                  />
+                  <span className="px-3 py-2.5 bg-gray-100 dark:bg-neutral-800 border-l border-gray-200 dark:border-neutral-700 text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                    {saveFileExt}
+                  </span>
+                </div>
+              </div>
+
+              {/* Quick Format Switcher (.txt default, or language source extension) */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-medium text-gray-500 dark:text-neutral-400">
+                  Format:
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSaveFileExt('.txt')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      saveFileExt === '.txt'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
+                    }`}
+                  >
+                    .txt (Text File)
+                  </button>
+                  {getLanguageExtension(selectedLanguage) !== '.txt' && (
+                    <button
+                      type="button"
+                      onClick={() => setSaveFileExt(getLanguageExtension(selectedLanguage))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                        saveFileExt === getLanguageExtension(selectedLanguage)
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
+                      }`}
+                    >
+                      {getLanguageExtension(selectedLanguage)} ({selectedLanguage.toUpperCase()})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-[#161616] border border-gray-200/80 dark:border-neutral-800 text-[11px] text-gray-600 dark:text-neutral-400 flex items-center justify-between gap-2">
+                <span>Download file:</span>
+                <span className="font-mono font-bold text-gray-900 dark:text-white truncate">
+                  {formatDownloadFilename(
+                    saveFileName,
+                    saveFileExt,
+                    buildDefaultCodeFilename({
+                      mode,
+                      activeLesson,
+                      currentProblem,
+                      language: selectedLanguage,
+                    })
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsSaveModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold text-gray-600 dark:text-neutral-300 bg-gray-100 dark:bg-neutral-800 hover:bg-gray-200 dark:hover:bg-neutral-700 transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Save File
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Classroom 2-Minute QR Code Share Modal (Smart Panel -> Student Phone) */}
+      {isShareModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setIsShareModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                  <QrCode className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
+                    Scan QR on Phone
+                  </h3>
+                  <p className="text-[11px] text-gray-500 dark:text-neutral-400">
+                    Opens in SANKALP AI, saves in phone IndexedDB &amp; downloads .txt
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsShareModalOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isSharingLoading && !activeShare ? (
+              <div className="py-14 flex flex-col items-center justify-center gap-2.5 text-gray-500 dark:text-neutral-400">
+                <Loader2 className="w-7 h-7 animate-spin text-indigo-500" />
+                <span className="text-xs font-medium">Generating 2-minute classroom QR...</span>
+              </div>
+            ) : activeShare ? (
+              <div className="space-y-4">
+                {/* Timer Pill */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-neutral-800 text-[11px] font-bold text-gray-700 dark:text-neutral-200 uppercase">
+                    {activeShare.language}
+                  </span>
+
+                  <div
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border ${
+                      shareSecondsLeft === 0
+                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                        : shareSecondsLeft <= 20
+                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 animate-pulse'
+                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5" />
+                    <span>
+                      {shareSecondsLeft === 0
+                        ? 'Expired (Auto-Deleted)'
+                        : `Auto-Delete in ${formatCountdown(shareSecondsLeft)}`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Large Scannable White-Box QR Image */}
+                <div className="relative mx-auto w-60 h-60 sm:w-64 sm:h-64 rounded-2xl bg-white p-3 border-2 border-gray-200 shadow-sm flex items-center justify-center">
+                  <img
+                    src={activeShare.qrDataUrl}
+                    alt={`QR code for ${activeShare.fullUrl}`}
+                    className={`w-full h-full object-contain transition-opacity ${
+                      shareSecondsLeft === 0 ? 'opacity-20 blur-[1px]' : 'opacity-100'
+                    }`}
+                  />
+
+                  {shareSecondsLeft === 0 && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
+                      <p className="text-xs font-bold text-gray-900 mb-2">
+                        2-Minute QR Link Expired
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenShareModal()}
+                        disabled={isSharingLoading}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${isSharingLoading ? 'animate-spin' : ''}`} />
+                        Regenerate QR (2:00)
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Full URL Display & Copy */}
+                <div className="p-2.5 rounded-xl bg-gray-50 dark:bg-[#171717] border border-gray-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono text-gray-700 dark:text-neutral-300 truncate select-all">
+                    {activeShare.fullUrl}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyShareUrl}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-neutral-800 border border-gray-200 dark:border-neutral-700 text-[11px] font-bold text-gray-700 dark:text-neutral-200 hover:border-indigo-400 transition-colors flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    {shareLinkCopied ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-500" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy URL</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenShareModal(activeShare.shareCode)}
+                    disabled={isSharingLoading}
+                    className="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-gray-100 hover:bg-gray-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-gray-800 dark:text-neutral-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSharingLoading ? 'animate-spin' : ''}`} />
+                    {shareSecondsLeft === 0 ? 'New QR (2:00)' : 'Update Code & Reset 2:00'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsShareModalOpen(false)}
+                    className="py-2 px-4 rounded-xl text-xs font-bold bg-gray-900 dark:bg-white text-white dark:text-gray-950 hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Offline Received Codes Modal (Student Phone IndexedDB History) */}
+      {isReceivedModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setIsReceivedModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[82vh] animate-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <FolderDown className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white">
+                    Saved Shared Codes (Phone IndexedDB)
+                  </h3>
+                  <p className="text-[11px] text-gray-500 dark:text-neutral-400">
+                    Scanned codes stay stored offline here even after 2-min link expiry
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsReceivedModalOpen(false)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-3 space-y-2.5">
+              {receivedCodes.length === 0 ? (
+                <p className="text-center py-8 text-xs text-gray-400">
+                  No shared QR codes saved on this device yet.
+                </p>
+              ) : (
+                receivedCodes.map((item) => {
+                  const txtName = formatDownloadFilename(
+                    item.title || `shared_${item.shareCode || 'code'}`,
+                    '.txt',
+                    'shared_code'
+                  );
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl bg-gray-50 dark:bg-neutral-900/70 border border-gray-200 dark:border-neutral-800 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 uppercase shrink-0">
+                            {item.language}
+                          </span>
+                          <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
+                            {item.title || `Code ${item.shareCode}`}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-gray-400 shrink-0">
+                          {item.receivedAt
+                            ? new Date(item.receivedAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : ''}
+                        </span>
+                      </div>
+
+                      <pre className="text-[11px] font-mono text-gray-600 dark:text-neutral-300 bg-white dark:bg-black/60 border border-gray-200/80 dark:border-neutral-800 rounded-xl p-2 max-h-20 overflow-hidden whitespace-pre-wrap break-words">
+                        {item.code}
+                      </pre>
+
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applySharedSnippetToEditor(item, { triggerAutoDownload: false });
+                              setIsReceivedModalOpen(false);
+                              toast.success('Loaded saved code into editor');
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Open in Editor
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              downloadCodeFile(item.code, txtName);
+                              toast.success(`Downloaded "${txtName}"`);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Download className="w-3 h-3" />
+                            .txt
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await deleteReceivedSharedCode(item.id);
+                            await refreshReceivedCodes();
+                            toast.success('Removed saved code');
+                          }}
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-rose-500 hover:bg-white dark:hover:bg-neutral-800 cursor-pointer"
+                          title="Delete saved code"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Playground & Learning AI Assistant Slide-over / Modal */}
       {isAiModalOpen && (

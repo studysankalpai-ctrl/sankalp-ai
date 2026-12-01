@@ -3,10 +3,12 @@
  * Coding Practice Lab Controller
  */
 
+const crypto = require('crypto');
 const CodingProblem = require('../models/CodingProblem');
 const CodingSubmission = require('../models/CodingSubmission');
 const CodingSavedCode = require('../models/CodingSavedCode');
 const CodingProgress = require('../models/CodingProgress');
+const CodingSharedSnippet = require('../models/CodingSharedSnippet');
 const { executeCode, executeAgainstTestCases, LANGUAGE_CONFIG } = require('../services/judge0Service');
 const codingAiService = require('../services/codingAiService');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
@@ -751,8 +753,149 @@ const requestAiAssist = async (req, res, next) => {
   }
 };
 
+const SHARE_TTL_MS = 2 * 60 * 1000; // Strictly 2-minute classroom share window
+const SHARE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function createRandomShareCode(length = 6) {
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += SHARE_ALPHABET[crypto.randomInt(0, SHARE_ALPHABET.length)];
+  }
+  return out;
+}
+
 /**
- * 10. Get Language Configs & Starter Templates
+ * 10. Create / Refresh 2-Minute Ephemeral Classroom Code Share
+ */
+const createSharedSnippet = async (req, res, next) => {
+  try {
+    const language = String(req.body.language || '').toLowerCase();
+    const code = req.body.code !== undefined ? req.body.code : req.body.source_code;
+    const custom_input = String(req.body.custom_input || req.body.customInput || '');
+    const title = String(req.body.title || '').trim().slice(0, 120);
+    const mode = ['playground', 'learn', 'dsa'].includes(req.body.mode) ? req.body.mode : 'playground';
+    const existingCode = String(req.body.shareCode || req.body.share_code || '').trim().toUpperCase();
+
+    if (!LANGUAGE_CONFIG[language] && !['c', 'cpp', 'python', 'java', 'javascript', 'typescript'].includes(language)) {
+      return errorResponse(res, 'Valid programming language is required.', 400);
+    }
+    if (typeof code !== 'string' || !code.trim()) {
+      return errorResponse(res, 'Editor is empty. Write some code before sharing.', 400);
+    }
+    if (Buffer.byteLength(code, 'utf8') > 200 * 1024) {
+      return errorResponse(res, 'Code exceeds 200 KB limit for quick classroom sharing.', 413);
+    }
+
+    const expiresAt = new Date(Date.now() + SHARE_TTL_MS);
+
+    if (existingCode) {
+      const updated = await CodingSharedSnippet.findOneAndUpdate(
+        { share_code: existingCode, expires_at: { $gt: new Date() } },
+        { language, code, custom_input, title, mode, expires_at: expiresAt },
+        { new: true }
+      );
+      if (updated) {
+        return successResponse(
+          res,
+          {
+            shareCode: updated.share_code,
+            title: updated.title,
+            language: updated.language,
+            mode: updated.mode,
+            expiresAt: updated.expires_at,
+            ttlSeconds: Math.round(SHARE_TTL_MS / 1000),
+          },
+          'Shared QR updated for another 2 minutes'
+        );
+      }
+    }
+
+    let created = null;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const candidate = createRandomShareCode(6);
+      try {
+        created = await CodingSharedSnippet.create({
+          share_code: candidate,
+          title,
+          language,
+          code,
+          custom_input,
+          mode,
+          expires_at: expiresAt,
+        });
+        break;
+      } catch (dupErr) {
+        if (dupErr?.code !== 11000 || attempt === 4) throw dupErr;
+      }
+    }
+
+    return successResponse(
+      res,
+      {
+        shareCode: created.share_code,
+        title: created.title,
+        language: created.language,
+        mode: created.mode,
+        expiresAt: created.expires_at,
+        ttlSeconds: Math.round(SHARE_TTL_MS / 1000),
+      },
+      'Code shared! QR valid for 2 minutes'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 11. Fetch Shared Classroom Code Snippet (enforces exact 2-min cutoff)
+ */
+const getSharedSnippet = async (req, res, next) => {
+  try {
+    const shareCode = String(req.params.code || '').trim().toUpperCase();
+    if (!shareCode) {
+      return errorResponse(res, 'Share code is required.', 400);
+    }
+
+    const doc = await CodingSharedSnippet.findOne({ share_code: shareCode }).lean();
+    if (!doc) {
+      return errorResponse(
+        res,
+        'Shared code not found or has already expired (2-minute limit). Ask the presenter to generate a new QR.',
+        404
+      );
+    }
+
+    const remainingMs = new Date(doc.expires_at).getTime() - Date.now();
+    if (remainingMs <= 0) {
+      CodingSharedSnippet.deleteOne({ _id: doc._id }).catch(() => {});
+      return errorResponse(
+        res,
+        'This shared QR code has expired after 2 minutes. Ask the presenter to generate a new QR.',
+        410
+      );
+    }
+
+    return successResponse(
+      res,
+      {
+        shareCode: doc.share_code,
+        title: doc.title,
+        language: doc.language,
+        code: doc.code,
+        customInput: doc.custom_input || '',
+        mode: doc.mode || 'playground',
+        expiresAt: doc.expires_at,
+        remainingSeconds: Math.max(0, Math.floor(remainingMs / 1000)),
+      },
+      'Shared code loaded successfully'
+    );
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 12. Get Language Configs & Starter Templates
  */
 const getLanguageConfigs = (req, res) => {
   return successResponse(res, LANGUAGE_CONFIG, 'Language configurations retrieved');
@@ -768,5 +911,7 @@ module.exports = {
   getStudentProgress,
   getSubmissions,
   requestAiAssist,
+  createSharedSnippet,
+  getSharedSnippet,
   getLanguageConfigs,
 };

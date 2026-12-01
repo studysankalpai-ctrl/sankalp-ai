@@ -21,6 +21,7 @@ export default function CodeEditor({
   onChange,
   onRun,
   onSubmit,
+  onSave,
   errorText = '',
   readOnly = false,
   fontSize = 14,
@@ -28,7 +29,14 @@ export default function CodeEditor({
   const { darkMode } = useAppStore();
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
+  const onRunRef = useRef(onRun);
+  const onSubmitRef = useRef(onSubmit);
+  const onSaveRef = useRef(onSave);
   const [copied, setCopied] = useState(false);
+
+  onRunRef.current = onRun;
+  onSubmitRef.current = onSubmit;
+  onSaveRef.current = onSave;
 
   const monacoLanguage = MONACO_LANG_MAP[language] || 'plaintext';
 
@@ -96,15 +104,20 @@ export default function CodeEditor({
 
     monaco.editor.setTheme(darkMode ? 'sankalp-dark' : 'sankalp-light');
 
-    // Register keyboard shortcuts
+    // Register keyboard shortcuts using latest callback refs
     // Ctrl+Enter / Cmd+Enter => Run Code
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-      if (onRun) onRun();
+      onRunRef.current?.();
     });
 
     // Ctrl+Shift+Enter / Cmd+Shift+Enter => Submit Solution
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => {
-      if (onSubmit) onSubmit();
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Shift | monaco.KeyCode.Enter, () => {
+      onSubmitRef.current?.();
+    });
+
+    // Ctrl+S / Cmd+S => Save Code to Computer (.txt)
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      onSaveRef.current?.();
     });
   };
 

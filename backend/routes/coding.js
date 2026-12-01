@@ -15,6 +15,8 @@ const {
   getStudentProgress,
   getSubmissions,
   requestAiAssist,
+  createSharedSnippet,
+  getSharedSnippet,
   getLanguageConfigs,
 } = require('../controllers/codingLabController');
 const { codingExecutionLimiter, aiLimiter } = require('../middleware/rateLimiter');
@@ -22,6 +24,10 @@ const { codingExecutionLimiter, aiLimiter } = require('../middleware/rateLimiter
 // Execution & Submission
 router.post('/execute', codingExecutionLimiter, runCode);
 router.post('/submit', codingExecutionLimiter, submitSolution);
+
+// 2-Minute Ephemeral Classroom QR Code Sharing
+router.post('/share', createSharedSnippet);
+router.get('/share/:code', getSharedSnippet);
 
 // Problems & Catalogs
 router.get('/problems', getProblems);
