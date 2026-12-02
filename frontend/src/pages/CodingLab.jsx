@@ -543,19 +543,20 @@ export default function CodingLab() {
   }, [handleOpenSaveModal, isSaveModalOpen, isShareModalOpen]);
 
   // Countdown tick (2:00 -> 0:00) while Share QR Modal is open
+  // Anchored on clientExpiresAt (calculated from server ttlSeconds) so panel/server clock drift never expires the QR early
   useEffect(() => {
-    if (!isShareModalOpen || !activeShare?.expiresAt) return;
+    if (!isShareModalOpen || !activeShare?.clientExpiresAt) return;
     const updateTick = () => {
       const secs = Math.max(
         0,
-        Math.ceil((new Date(activeShare.expiresAt).getTime() - Date.now()) / 1000)
+        Math.ceil((activeShare.clientExpiresAt - Date.now()) / 1000)
       );
       setShareSecondsLeft(secs);
     };
     updateTick();
-    const timer = window.setInterval(updateTick, 500);
+    const timer = window.setInterval(updateTick, 250);
     return () => window.clearInterval(timer);
-  }, [isShareModalOpen, activeShare?.expiresAt]);
+  }, [isShareModalOpen, activeShare?.clientExpiresAt]);
 
   const handleOpenShareModal = async (reuseShareCode = null) => {
     if (!code || code.trim().length === 0) {
@@ -563,6 +564,11 @@ export default function CodingLab() {
       return;
     }
 
+    const isUpdatingExisting = typeof reuseShareCode === 'string' && reuseShareCode.length > 0;
+    if (!isUpdatingExisting) {
+      setActiveShare(null);
+    }
+    setShareSecondsLeft(120);
     setIsShareModalOpen(true);
     setIsSharingLoading(true);
     setShareLinkCopied(false);
@@ -581,7 +587,7 @@ export default function CodingLab() {
         customInput,
         mode,
         title: shareTitle,
-        ...(typeof reuseShareCode === 'string' && reuseShareCode ? { shareCode: reuseShareCode } : {}),
+        ...(isUpdatingExisting ? { shareCode: reuseShareCode } : {}),
       });
 
       const data = res.data?.data;
@@ -608,17 +614,22 @@ export default function CodingLab() {
         },
       });
 
+      const parsedTtl = Number(data.ttlSeconds);
+      const validSeconds = Number.isFinite(parsedTtl) && parsedTtl > 0 ? parsedTtl : 120;
+      const clientExpiresAt = Date.now() + validSeconds * 1000;
+
+      setShareSecondsLeft(validSeconds);
       setActiveShare({
         shareCode: data.shareCode,
         fullUrl,
         qrDataUrl,
         expiresAt: data.expiresAt,
+        clientExpiresAt,
         language: data.language,
         title: data.title,
       });
-      setShareSecondsLeft(data.ttlSeconds || 120);
       toast.success(
-        reuseShareCode
+        isUpdatingExisting
           ? 'QR code updated & timer reset to 2 minutes!'
           : 'QR generated! Valid for 2 minutes'
       );
@@ -1368,16 +1379,18 @@ export default function CodingLab() {
 
                   <div
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border ${
-                      shareSecondsLeft === 0
+                      !isSharingLoading && shareSecondsLeft === 0
                         ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
-                        : shareSecondsLeft <= 20
+                        : shareSecondsLeft <= 20 && !isSharingLoading
                         ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 animate-pulse'
                         : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
                     <span>
-                      {shareSecondsLeft === 0
+                      {isSharingLoading
+                        ? 'Refreshing 2:00...'
+                        : shareSecondsLeft === 0
                         ? 'Expired (2:00)'
                         : `Valid for ${formatCountdown(shareSecondsLeft)}`}
                     </span>
@@ -1390,11 +1403,11 @@ export default function CodingLab() {
                     src={activeShare.qrDataUrl}
                     alt={`QR code for ${activeShare.fullUrl}`}
                     className={`w-full h-full object-contain transition-opacity ${
-                      shareSecondsLeft === 0 ? 'opacity-20 blur-[1px]' : 'opacity-100'
+                      !isSharingLoading && shareSecondsLeft === 0 ? 'opacity-20 blur-[1px]' : 'opacity-100'
                     }`}
                   />
 
-                  {shareSecondsLeft === 0 && (
+                  {!isSharingLoading && shareSecondsLeft === 0 && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center">
                       <p className="text-xs font-bold text-gray-900 mb-2">
                         2-Minute QR Link Expired

@@ -30,6 +30,7 @@ export default function SharedCodePage() {
   const [copied, setCopied] = useState(false);
   const [wrapLines, setWrapLines] = useState(true);
   const codeBlockRef = useRef(null);
+  const fetchedAtRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +52,7 @@ export default function SharedCodePage() {
         if (!active) return;
 
         if (data?.code) {
+          fetchedAtRef.current = Date.now();
           setSnippet(data);
           setLoading(false);
           return;
@@ -97,6 +99,9 @@ export default function SharedCodePage() {
 
   const canUseLiveServerDownload = () => {
     if (!snippet?.shareCode) return false;
+    if (typeof snippet.remainingSeconds === 'number' && fetchedAtRef.current > 0) {
+      return snippet.remainingSeconds * 1000 - (Date.now() - fetchedAtRef.current) > 2500;
+    }
     if (!snippet.expiresAt) return true;
     return new Date(snippet.expiresAt).getTime() > Date.now() + 2500;
   };
