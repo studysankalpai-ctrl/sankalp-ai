@@ -70,6 +70,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
   const [collectedLines, setCollectedLines] = useState([]);
   const [expectedCount, setExpectedCount] = useState(0);
   const [promptsList, setPromptsList] = useState([]);
+  const [stripPromptsList, setStripPromptsList] = useState([]);
   const [dynamicLoopInfo, setDynamicLoopInfo] = useState(null);
   const [runningElapsed, setRunningElapsed] = useState('0.0');
 
@@ -118,8 +119,11 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     }
   }, [sessionStatus, currentPrompt]);
 
-  // Execute program on Judge0 with given standard input
-  const executeProgram = async (stdinToPass = '') => {
+  // Execute program on backend sandbox with given standard input
+  const executeProgram = async (stdinToPass = '', overrideStripPrompts = null) => {
+    const activeStripPrompts = Array.isArray(overrideStripPrompts)
+      ? overrideStripPrompts
+      : stripPromptsList;
     setSessionStatus('running');
     if (onExecutionStart) onExecutionStart();
 
@@ -160,7 +164,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
           const errText = stdErr || 'Runtime Error during execution';
           const items = [];
           if (stdOut) {
-            const cleanOut = extractProgramOutput(stdOut, promptsList);
+            const cleanOut = extractProgramOutput(stdOut, activeStripPrompts);
             if (cleanOut) items.push({ type: 'output', text: cleanOut });
           }
           items.push({ type: 'error_output', text: errText });
@@ -170,7 +174,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
           if (onExecutionError) onExecutionError(errText, result);
         } else {
           // Success execution!
-          const cleanOut = extractProgramOutput(stdOut, promptsList);
+          const cleanOut = extractProgramOutput(stdOut, activeStripPrompts);
           const finalOut = cleanOut || (stdOut ? stdOut.trim() : '(Program completed with no output)');
           setTerminalHistory((prev) => [
             ...prev,
@@ -221,16 +225,21 @@ const ConsolePanel = forwardRef(function ConsolePanel(
         { type: 'header', text: `sankalp@ide:~$ ${terminalCommand}` },
         { type: 'prompt_line', prompt: 'Input: ', value: overrideStdin },
       ]);
+      setPromptsList([]);
+      setStripPromptsList([]);
+      setDynamicLoopInfo(null);
       setCollectedLines([]);
       setActiveInput('');
-      await executeProgram(overrideStdin);
+      await executeProgram(overrideStdin, []);
       return;
     }
 
     // Interactive step-by-step terminal execution
     const analysis = analyzeCodeInputs(code, language);
+    const nextStripPrompts = analysis.stripPrompts || analysis.prompts || [];
     setExpectedCount(analysis.expectedCount);
     setPromptsList(analysis.prompts);
+    setStripPromptsList(nextStripPrompts);
     setDynamicLoopInfo(analysis.dynamicLoop || null);
     setCollectedLines([]);
     setActiveInput('');
@@ -240,16 +249,22 @@ const ConsolePanel = forwardRef(function ConsolePanel(
       const firstPrompt = analysis.prompts[0] !== undefined ? analysis.prompts[0] : '> ';
       setCurrentPrompt(firstPrompt);
       setSessionStatus('waiting');
-      setTerminalHistory([
+      const initialHistory = [
         { type: 'header', text: `sankalp@ide:~$ ${terminalCommand}` },
-      ]);
+      ];
+      if (analysis.introPrompts && analysis.introPrompts.length > 0) {
+        analysis.introPrompts.forEach((intro) => {
+          initialHistory.push({ type: 'header', text: intro });
+        });
+      }
+      setTerminalHistory(initialHistory);
       setTimeout(() => activeInputRef.current?.focus(), 50);
     } else {
       // No inputs expected - run program directly
       setTerminalHistory([
         { type: 'header', text: `sankalp@ide:~$ ${terminalCommand}` },
       ]);
-      await executeProgram('');
+      await executeProgram('', nextStripPrompts);
     }
   };
 
@@ -403,6 +418,9 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     setCurrentPrompt('');
     setActiveInput('');
     setCollectedLines([]);
+    setPromptsList([]);
+    setStripPromptsList([]);
+    setExpectedCount(0);
     setDynamicLoopInfo(null);
     if (onClearTerminal) onClearTerminal();
   };

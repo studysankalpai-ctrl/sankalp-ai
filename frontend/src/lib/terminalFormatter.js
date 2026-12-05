@@ -97,10 +97,12 @@ export function codeExpectsInput(code = '', language = '') {
  * Handles sequential print-input chains and bounded for-loops (e.g. for (int i = 1; i <= 5; i++)).
  */
 export function analyzeCodeInputs(code = '', language = 'c') {
-  if (!code) return { expectedCount: 0, prompts: [], dynamicLoop: null };
+  if (!code) return { expectedCount: 0, prompts: [], stripPrompts: [], introPrompts: [], dynamicLoop: null };
 
   const cleanCode = stripCodeComments(code, language);
   const prompts = [];
+  const introPrompts = [];
+  const extraStripPrompts = [];
   let expectedCount = 0;
   let dynamicLoop = null;
   const lines = cleanCode.split('\n');
@@ -232,10 +234,19 @@ export function analyzeCodeInputs(code = '', language = 'c') {
           const count = op === '<=' ? (end - start + 1) : (end - start);
           expectedCount += count * inputsPerIter;
 
+          if (currentPrompt) {
+            introPrompts.push(currentPrompt);
+            extraStripPrompts.push(currentPrompt);
+            currentPrompt = '';
+          }
+
           for (let k = start; op === '<=' ? k <= end : k < end; k++) {
             prompts.push(basePrompt ? `${basePrompt} ${k}:` : `Element ${k}:`);
           }
         } else {
+          if (currentPrompt) {
+            extraStripPrompts.push(currentPrompt);
+          }
           dynamicLoop = {
             loopVar: varName,
             limitVar: endStr,
@@ -366,7 +377,8 @@ export function analyzeCodeInputs(code = '', language = 'c') {
     expectedCount = 1;
   }
 
-  return { expectedCount, prompts, dynamicLoop };
+  const stripPrompts = Array.from(new Set([...extraStripPrompts, ...prompts])).filter(Boolean);
+  return { expectedCount, prompts, stripPrompts, introPrompts, dynamicLoop };
 }
 
 /**
