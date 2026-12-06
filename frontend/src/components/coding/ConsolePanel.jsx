@@ -21,6 +21,7 @@ import {
 import toast from 'react-hot-toast';
 import {
   analyzeCodeInputs,
+  expandDynamicLoopNode,
   getTerminalCommand,
   extractProgramOutput,
 } from '../../lib/terminalFormatter';
@@ -72,6 +73,10 @@ const ConsolePanel = forwardRef(function ConsolePanel(
   const [expectedCount, setExpectedCount] = useState(0);
   const [promptsList, setPromptsList] = useState([]);
   const [stripPromptsList, setStripPromptsList] = useState([]);
+  const [inputSteps, setInputSteps] = useState([]);
+  const [stepCursor, setStepCursor] = useState(0);
+  const [stepTokenProgress, setStepTokenProgress] = useState(0);
+  const [capturedVars, setCapturedVars] = useState({});
   const [dynamicLoopInfo, setDynamicLoopInfo] = useState(null);
   const [runningElapsed, setRunningElapsed] = useState('0.0');
 
@@ -302,6 +307,10 @@ const ConsolePanel = forwardRef(function ConsolePanel(
       ]);
       setPromptsList([]);
       setStripPromptsList([]);
+      setInputSteps([]);
+      setStepCursor(0);
+      setStepTokenProgress(0);
+      setCapturedVars({});
       setDynamicLoopInfo(null);
       setCollectedLines([]);
       setActiveInput('');
@@ -312,26 +321,33 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     // Interactive step-by-step terminal execution
     const analysis = analyzeCodeInputs(code, language);
     const nextStripPrompts = analysis.stripPrompts || analysis.prompts || [];
+    const nextSteps = analysis.steps || [];
     setExpectedCount(analysis.expectedCount);
-    setPromptsList(analysis.prompts);
+    setPromptsList(analysis.prompts || []);
     setStripPromptsList(nextStripPrompts);
+    setInputSteps(nextSteps);
+    setStepCursor(0);
+    setStepTokenProgress(0);
+    setCapturedVars({});
     setDynamicLoopInfo(analysis.dynamicLoop || null);
     setCollectedLines([]);
     setActiveInput('');
 
-    if (analysis.expectedCount > 0 || (analysis.prompts && analysis.prompts.length > 0)) {
-      // Program expects inputs! Show prompt immediately and wait for student
-      const firstPrompt = analysis.prompts[0] !== undefined ? analysis.prompts[0] : '> ';
-      setCurrentPrompt(firstPrompt);
-      setSessionStatus('waiting');
+    if (analysis.expectedCount > 0 || nextSteps.length > 0) {
+      const firstStep = nextSteps[0];
+      const firstPrompt = firstStep?.prompt !== undefined ? firstStep.prompt : (analysis.prompts?.[0] ?? '> ');
       const initialHistory = [
         { type: 'header', text: `sankalp@ide:~$ ${terminalCommand}` },
       ];
-      if (analysis.introPrompts && analysis.introPrompts.length > 0) {
+      if (firstStep?.banner) {
+        initialHistory.push({ type: 'banner', text: firstStep.banner });
+      } else if (analysis.introPrompts && analysis.introPrompts.length > 0) {
         analysis.introPrompts.forEach((intro) => {
-          initialHistory.push({ type: 'header', text: intro });
+          initialHistory.push({ type: 'banner', text: intro });
         });
       }
+      setCurrentPrompt(firstPrompt);
+      setSessionStatus('waiting');
       setTerminalHistory(initialHistory);
       setTimeout(() => activeInputRef.current?.focus(), 50);
     } else {
@@ -343,53 +359,143 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     }
   };
 
+  // Processes one or more submitted lines across inputSteps (supporting nested loops, struct multi-field scanf, & dynamic bounds)
+  const processSubmittedLines = async (rawLinesList) => {
+    let stepsWork = [...inputSteps];
+    let idx = stepCursor;
+    let tokProg = stepTokenProgress;
+    let vars = { ...capturedVars };
+    let strips = [...stripPromptsList];
+    const historyWork = [...terminalHistory];
+    const collectedWork = [...collectedLines];
+
+    // Helper to expand any dynamic_loop node right at `idx` when its bound variable is ready
+    const tryExpandDynamicAtCursor = () => {
+      while (idx < stepsWork.length && stepsWork[idx]?.kind === 'dynamic_loop') {
+        const dynNode = stepsWork[idx];
+        const expanded = expandDynamicLoopNode(dynNode, vars);
+        if (expanded.steps.length > 0) {
+          stepsWork = [
+            ...stepsWork.slice(0, idx),
+            ...expanded.steps,
+            ...stepsWork.slice(idx + 1),
+          ];
+          strips = [...strips, ...expanded.stripPrompts];
+        } else {
+          // Bound invalid or 0 iterations -> skip loop cleanly
+          idx += 1;
+        }
+      }
+    };
+
+    tryExpandDynamicAtCursor();
+
+    for (const rawVal of rawLinesList) {
+      const trimmed = rawVal.trim();
+      if (!trimmed) continue;
+
+      tryExpandDynamicAtCursor();
+      const activeStep = stepsWork[idx];
+      const promptShown = activeStep?.prompt ?? currentPrompt ?? '> ';
+
+      historyWork.push({
+        type: 'prompt_line',
+        prompt: promptShown,
+        value: trimmed,
+      });
+      collectedWork.push(trimmed);
+
+      // Python single-variable dynamic range(n) support
+      if (dynamicLoopInfo && collectedWork.length === 1) {
+        const countVal = parseInt(trimmed.split(/\s+/)[0], 10);
+        if (!isNaN(countVal) && countVal > 0 && countVal <= 50) {
+          const unrolled = [];
+          for (let k = dynamicLoopInfo.startVal; k < dynamicLoopInfo.startVal + countVal; k += 1) {
+            let p = dynamicLoopInfo.template || '';
+            if (p) {
+              p = p.replace(new RegExp(`\\{\\s*${dynamicLoopInfo.loopVar}\\s*\\+\\s*1\\s*\\}`, 'g'), String(k + 1));
+              p = p.replace(new RegExp(`\\{\\s*${dynamicLoopInfo.loopVar}\\s*\\}`, 'g'), String(k));
+            } else {
+              p = `Element ${k + 1}:`;
+            }
+            unrolled.push({ kind: 'step', prompt: p, banner: '', count: 1, isLine: true, varNames: [] });
+          }
+          stepsWork = [stepsWork[0] || { kind: 'step', prompt: currentPrompt, banner: '', count: 1, isLine: true, varNames: [] }, ...unrolled];
+        }
+      }
+
+      if (activeStep?.isLine) {
+        if (activeStep.varNames?.[0]) {
+          vars[activeStep.varNames[0]] = trimmed;
+        }
+        idx += 1;
+        tokProg = 0;
+        tryExpandDynamicAtCursor();
+      } else {
+        const tokens = trimmed.split(/\s+/).filter(Boolean);
+        for (const tok of tokens) {
+          tryExpandDynamicAtCursor();
+          const curStep = stepsWork[idx];
+          if (!curStep) break;
+          if (curStep.varNames && curStep.varNames[tokProg]) {
+            vars[curStep.varNames[tokProg]] = tok;
+          }
+          tokProg += 1;
+          if (tokProg >= (curStep.count || 1)) {
+            idx += 1;
+            tokProg = 0;
+            tryExpandDynamicAtCursor();
+          }
+        }
+      }
+    }
+
+    tryExpandDynamicAtCursor();
+
+    setCollectedLines(collectedWork);
+    setInputSteps(stepsWork);
+    setStepCursor(idx);
+    setStepTokenProgress(tokProg);
+    setCapturedVars(vars);
+    setStripPromptsList(strips);
+    setActiveInput('');
+
+    const allStepsDone = stepsWork.length > 0 ? idx >= stepsWork.length : true;
+
+    if (allStepsDone) {
+      setTerminalHistory(historyWork);
+      const hasLineStep = stepsWork.some((s) => s?.isLine);
+      const allTokens = collectedWork.flatMap((l) => l.split(/\s+/).filter(Boolean));
+      let fullStdin = collectedWork.join('\n');
+      if (!hasLineStep && collectedWork.length === 1 && allTokens.length > 1) {
+        fullStdin = allTokens.join('\n');
+      }
+      if (onCustomInputChange) onCustomInputChange(fullStdin);
+      await executeProgram(fullStdin, strips);
+    } else {
+      const nextStep = stepsWork[idx];
+      if (tokProg === 0 && nextStep?.banner) {
+        const prevItem = historyWork[historyWork.length - 1];
+        if (!(prevItem?.type === 'banner' && prevItem.text === nextStep.banner)) {
+          historyWork.push({ type: 'banner', text: nextStep.banner });
+        }
+      }
+      setTerminalHistory(historyWork);
+      setCurrentPrompt(nextStep?.prompt !== undefined ? nextStep.prompt : '> ');
+      setSessionStatus('waiting');
+      setTimeout(() => activeInputRef.current?.focus(), 50);
+    }
+  };
+
   // Handle multi-line paste directly into active terminal prompt
   const handlePaste = async (e) => {
     const pasted = e.clipboardData.getData('text');
     if (!pasted) return;
 
-    // Check if pasted content contains multiple lines
     const lines = pasted.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length > 1) {
       e.preventDefault();
-      const addedHistory = [...terminalHistory];
-      const allLines = [...collectedLines];
-
-      lines.forEach((lineVal) => {
-        const p = promptsList[allLines.length] || '> ';
-        addedHistory.push({
-          type: 'prompt_line',
-          prompt: p,
-          value: lineVal,
-        });
-        allLines.push(lineVal);
-      });
-
-      setTerminalHistory(addedHistory);
-      setCollectedLines(allLines);
-      setActiveInput('');
-
-      // Check if all needed inputs are satisfied
-      const totalTokens = allLines.flatMap((l) => l.split(/\s+/).filter(Boolean)).length;
-      let isDone = false;
-      if (promptsList.length > 1) {
-        isDone = allLines.length >= promptsList.length;
-      } else if (promptsList.length === 1) {
-        isDone = totalTokens >= expectedCount;
-      } else {
-        isDone = totalTokens >= expectedCount;
-      }
-
-      if (isDone) {
-        const fullStdin = allLines.join('\n');
-        if (onCustomInputChange) onCustomInputChange(fullStdin);
-        await executeProgram(fullStdin);
-      } else {
-        const nextPrompt = promptsList[allLines.length] || '> ';
-        setCurrentPrompt(nextPrompt);
-        setSessionStatus('waiting');
-        setTimeout(() => activeInputRef.current?.focus(), 50);
-      }
+      await processSubmittedLines(lines);
     }
   };
 
@@ -399,91 +505,15 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     const typed = activeInput.trim();
 
     if (!typed) {
-      // If user presses Enter on empty line and already provided inputs, execute now!
       if (collectedLines.length > 0) {
         const fullStdin = collectedLines.join('\n');
         if (onCustomInputChange) onCustomInputChange(fullStdin);
-        await executeProgram(fullStdin);
+        await executeProgram(fullStdin, stripPromptsList);
       }
       return;
     }
 
-    const tokensInThisLine = typed.split(/\s+/).filter(Boolean);
-    const newCollected = [...collectedLines, typed];
-    setCollectedLines(newCollected);
-    setActiveInput('');
-
-    // Append completed line to terminal history (preserving prompt + value)
-    const newHistory = [
-      ...terminalHistory,
-      {
-        type: 'prompt_line',
-        prompt: currentPrompt,
-        value: typed,
-      },
-    ];
-    setTerminalHistory(newHistory);
-
-    let updatedPrompts = [...promptsList];
-    let updatedExpected = expectedCount;
-
-    // If dynamic loop is detected (e.g. for i in range(n)), and this was response for n:
-    if (dynamicLoopInfo && newCollected.length === 1) {
-      const countVal = parseInt(tokensInThisLine[0], 10);
-      if (!isNaN(countVal) && countVal > 0 && countVal <= 50) {
-        const unrolled = [];
-        for (let k = dynamicLoopInfo.startVal; k < dynamicLoopInfo.startVal + countVal; k++) {
-          let p = dynamicLoopInfo.template || '';
-          if (p) {
-            p = p.replace(new RegExp(`\\{\\s*${dynamicLoopInfo.loopVar}\\s*\\+\\s*1\\s*\\}`, 'g'), String(k + 1));
-            p = p.replace(new RegExp(`\\{\\s*${dynamicLoopInfo.loopVar}\\s*\\}`, 'g'), String(k));
-          } else {
-            p = `Element ${k + 1}:`;
-          }
-          unrolled.push(p);
-        }
-        updatedPrompts = [promptsList[0] || '', ...unrolled];
-        updatedExpected = 1 + countVal;
-        setPromptsList(updatedPrompts);
-        setExpectedCount(updatedExpected);
-      }
-    }
-
-    // Calculate total space-separated tokens across all lines
-    const allTokens = newCollected.flatMap((l) => l.split(/\s+/).filter(Boolean));
-    const totalTokens = allTokens.length;
-
-    // Check if input collection is complete:
-    // 1. If user typed multiple space-separated tokens (e.g. "10 20 30 40" or "4 10 20 30 40"):
-    //    user gave multiple values at once -> complete immediately!
-    // 2. If newCollected.length >= updatedPrompts.length -> all prompt lines answered!
-    // 3. If totalTokens >= updatedExpected and updatedExpected > 0 -> all values provided!
-    let isCompleted = false;
-    if (tokensInThisLine.length > 1 && (totalTokens >= updatedExpected || totalTokens >= updatedPrompts.length)) {
-      isCompleted = true;
-    } else if (newCollected.length >= updatedPrompts.length && updatedPrompts.length > 0) {
-      isCompleted = true;
-    } else if (totalTokens >= updatedExpected && updatedExpected > 0) {
-      isCompleted = true;
-    }
-
-    if (isCompleted) {
-      // If user entered all values in one line (e.g. "10 20 30 40"),
-      // separate by newline so Python/Java consecutive input() / scanner calls read each token!
-      let fullStdin = newCollected.join('\n');
-      if (newCollected.length === 1 && allTokens.length > 1) {
-        fullStdin = allTokens.join('\n');
-      }
-      if (onCustomInputChange) onCustomInputChange(fullStdin);
-      await executeProgram(fullStdin);
-    } else {
-      // More inputs are still needed! Display next prompt
-      const nextPromptIndex = newCollected.length;
-      const nextPrompt = updatedPrompts[nextPromptIndex] !== undefined ? updatedPrompts[nextPromptIndex] : '> ';
-      setCurrentPrompt(nextPrompt);
-      setSessionStatus('waiting');
-      setTimeout(() => activeInputRef.current?.focus(), 50);
-    }
+    await processSubmittedLines([typed]);
   };
 
   // Reset & Clear terminal session
@@ -499,6 +529,10 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     setCollectedLines([]);
     setPromptsList([]);
     setStripPromptsList([]);
+    setInputSteps([]);
+    setStepCursor(0);
+    setStepTokenProgress(0);
+    setCapturedVars({});
     setExpectedCount(0);
     setDynamicLoopInfo(null);
     if (onClearTerminal) onClearTerminal();
@@ -517,7 +551,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
   const handleCopyOutput = async () => {
     const textToCopy = terminalHistory
       .map((item) => {
-        if (item.type === 'header') return item.text;
+        if (item.type === 'header' || item.type === 'banner') return item.text;
         if (item.type === 'prompt_line') return `${item.prompt} ${item.value}`;
         if (item.type === 'output') return item.text;
         if (item.type === 'error_output') return item.text;
@@ -723,6 +757,13 @@ const ConsolePanel = forwardRef(function ConsolePanel(
                     </div>
                   );
                 }
+                if (item.type === 'banner') {
+                  return (
+                    <div key={idx} className="text-indigo-300 font-semibold pt-1">
+                      {item.text}
+                    </div>
+                  );
+                }
                 if (item.type === 'prompt_line') {
                   return (
                     <div key={idx} className="flex items-center flex-wrap">
@@ -785,9 +826,12 @@ const ConsolePanel = forwardRef(function ConsolePanel(
                     <button
                       type="button"
                       onClick={() => {
-                        const fullStdin = collectedLines.join('\n');
+                        const finalLines = activeInput.trim()
+                          ? [...collectedLines, activeInput.trim()]
+                          : collectedLines;
+                        const fullStdin = finalLines.join('\n');
                         if (onCustomInputChange) onCustomInputChange(fullStdin);
-                        executeProgram(fullStdin);
+                        executeProgram(fullStdin, stripPromptsList);
                       }}
                       className="text-[10px] px-2 py-0.5 rounded bg-indigo-600/70 hover:bg-indigo-600 text-white font-sans transition-colors flex items-center gap-1 select-none shadow-sm"
                       title="Run program with entered values"
