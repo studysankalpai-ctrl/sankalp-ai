@@ -153,11 +153,11 @@ const runCode = async (req, res, next) => {
       source_code,
       language,
       stdin,
-      time_limit,
+      time_limit: Math.min(Number(time_limit) || 6.0, 8.0),
       memory_limit,
     });
 
-    // Record non-submission run
+    // Record non-submission run cleanly without blocking user execution response
     if (student_id) {
       const submission = new CodingSubmission({
         student_id,
@@ -174,7 +174,7 @@ const runCode = async (req, res, next) => {
         memory_usage: execResult.memory,
         is_submission: false,
       });
-      await submission.save().catch(e => console.warn('[Run Submission Save Error]:', e.message));
+      submission.save().catch(e => console.warn('[Run Submission Save Error]:', e.message));
     }
 
     return successResponse(res, {

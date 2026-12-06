@@ -316,20 +316,35 @@ export default function CodingLab() {
     setIsRunning(false);
     setError(errText);
     setConsoleTab('console');
+    const statusLower = errText.toLowerCase();
     const isCompile = errText.includes('Compilation') || (result && (result.compileOutput || result.compile_output));
+    const isTimeout =
+      statusLower.includes('time limit') ||
+      statusLower.includes('terminated') ||
+      statusLower.includes('10-second') ||
+      statusLower.includes('timeout') ||
+      result?.status_id === 5 ||
+      result?.status === 'Time Limit Exceeded';
     setExecutionStats({
       time: result?.time ? `${result.time}s` : (result?.executionTime || null),
       memory: result?.memory ? `${Math.round(result.memory / 1024)}MB` : (result?.memoryUsage || null),
-      status: isCompile ? 'Compilation Error' : 'Runtime Error',
+      status: isCompile ? 'Compilation Error' : isTimeout ? 'Time Limit Exceeded' : 'Runtime Error',
     });
-    toast.error(isCompile ? 'Compilation Error: See Diagnostics' : 'Runtime Error during execution', {
-      icon: isCompile ? '⚠️' : '❌',
-    });
+    toast.error(
+      isCompile
+        ? 'Compilation Error: See Diagnostics'
+        : isTimeout
+        ? 'Program Terminated (10s Execution Limit)'
+        : 'Runtime Error during execution',
+      {
+        icon: isCompile ? '⚠️' : isTimeout ? '⏱️' : '❌',
+      }
+    );
   };
 
   // Run Code (Playground & Sample Test Cases)
   const handleRunCode = (overrideStdin) => {
-    if (isSubmitting) return;
+    if (isRunning || isSubmitting) return;
     if (!code || code.trim().length === 0) {
       toast.error('Editor is empty. Write some code first!');
       return;

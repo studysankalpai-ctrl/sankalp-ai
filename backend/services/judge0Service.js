@@ -25,15 +25,47 @@ const JUDGE0_BASE_URL = process.env.JUDGE0_API_URL || 'https://ce.judge0.com';
 const JUDGE0_API_KEY = process.env.JUDGE0_API_KEY || '';
 const JUDGE0_API_HOST = process.env.JUDGE0_API_HOST || '';
 
+const COLIRU_URL = 'https://coliru.stacked-crooked.com/compile';
 const GODBOLT_BASE_URL = 'https://godbolt.org/api';
+const HARD_EXECUTION_TIMEOUT_MS = 9500;
 const GODBOLT_COMPILER_MAP = {
-  c: ['cg141', 'cg132'],
-  cpp: ['g141', 'g132'],
-  python: ['python312', 'python311'],
+  c: 'cg141',
+  cpp: 'g141',
+  python: 'python312',
 };
 
 function stripAnsi(str = '') {
   return String(str || '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+}
+
+function sanitizeHttpErrorText(raw = '', statusCode = '') {
+  const s = String(raw || '').trim();
+  if (!s) return statusCode ? `HTTP ${statusCode}` : 'Remote execution failed';
+  if (/<!doctype|<html|<head|<body/i.test(s)) {
+    return `Remote execution engine temporarily unavailable (HTTP ${statusCode || '5xx'}).`;
+  }
+  return s.slice(0, 260);
+}
+
+function killChildTree(child) {
+  if (!child) return;
+  try { child.kill('SIGKILL'); } catch {}
+  if (process.platform === 'win32' && child.pid) {
+    try {
+      spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+    } catch {}
+  }
+}
+
+function combineSignals(parentSignal, ms) {
+  const timerSignal = AbortSignal.timeout(Math.max(500, ms));
+  if (parentSignal && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([parentSignal, timerSignal]);
+  }
+  return timerSignal;
 }
 
 // Short-lived execution cache (60s TTL)
@@ -292,7 +324,7 @@ function runLocalPython(code, stdin = '', timeoutSec = 3.0) {
 
     const timer = setTimeout(() => {
       isTimedOut = true;
-      try { child.kill('SIGKILL'); } catch {}
+      killChildTree(child);
     }, timeoutMs);
 
     if (stdin) {
@@ -374,7 +406,7 @@ function runLocalNode(code, stdin = '', timeoutSec = 3.0) {
 
     const timer = setTimeout(() => {
       isTimedOut = true;
-      try { child.kill('SIGKILL'); } catch {}
+      killChildTree(child);
     }, timeoutMs);
 
     if (stdin) {
@@ -487,7 +519,7 @@ function runLocalJava(code, stdin = '', timeoutSec = 4.0) {
 
     let compileStderr = '';
     const compileTimer = setTimeout(() => {
-      try { compileChild.kill('SIGKILL'); } catch {}
+      killChildTree(compileChild);
     }, 6000);
 
     compileChild.stderr.on('data', (d) => { compileStderr += d.toString(); });
@@ -526,7 +558,7 @@ function runLocalJava(code, stdin = '', timeoutSec = 4.0) {
 
       const runTimer = setTimeout(() => {
         isTimedOut = true;
-        try { runChild.kill('SIGKILL'); } catch {}
+        killChildTree(runChild);
       }, timeoutMs);
 
       if (stdin) {
@@ -580,145 +612,242 @@ function runLocalJava(code, stdin = '', timeoutSec = 4.0) {
 }
 
 /**
- * Compiler Explorer (Godbolt) sandbox executor — fast & reliable for C, C++, and Python fallback
+ * Fast Coliru Linux GCC/G++ Sandbox Executor with strict kernel timeout
  */
-async function executeViaGodbolt({ langKey, config, source_code, stdin = '' }) {
-  const compilerIds = GODBOLT_COMPILER_MAP[langKey];
-  if (!compilerIds || compilerIds.length === 0) {
-    throw new Error(`No remote sandbox configured for ${langKey}`);
+async function executeViaColiru({ langKey, config, source_code, stdin = '', timeLimitSec = 6, signal }) {
+  if (langKey !== 'c' && langKey !== 'cpp') {
+    throw new Error(`Coliru does not support ${langKey}`);
   }
 
-  let lastErr = null;
-  for (const compilerId of compilerIds) {
-    try {
-      const response = await fetch(`${GODBOLT_BASE_URL}/compiler/${compilerId}/compile`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          'User-Agent': 'SANKALP-AI-Lab/2.0',
-        },
-        body: JSON.stringify({
-          source: source_code || '',
-          options: {
-            userArguments: langKey === 'c' || langKey === 'cpp' ? '-O0' : '',
-            executeParameters: {
-              args: '',
-              stdin: stdin || '',
-            },
-            compilerOptions: { executorRequest: true },
-            filters: { execute: true },
-          },
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
+  const t0 = performance.now();
+  const safeTimeout = Math.min(Math.max(Math.round(Number(timeLimitSec) || 6), 2), 7);
+  const b64Stdin = Buffer.from(String(stdin || ''), 'utf8').toString('base64');
+  const compilerCmd =
+    langKey === 'cpp'
+      ? 'g++ -x c++ -std=c++17 -O0 -fdiagnostics-color=never main.cpp -o main'
+      : 'gcc -x c -O0 -fdiagnostics-color=never main.cpp -o main';
 
-      if (!response.ok) {
-        lastErr = new Error(`Sandbox returned HTTP ${response.status}`);
-        continue;
-      }
+  const cmd = `${compilerCmd} 2>compile.err; ec=$?; if [ $ec -ne 0 ]; then echo "___SANKALP_COMPILE_ERR___"; cat compile.err; exit 0; fi; printf '%s' '${b64Stdin}' | base64 -d | timeout -k 1 ${safeTimeout} ./main >run.out 2>run.err; rc=$?; echo "___SANKALP_RC=\${rc}___"; echo "___SANKALP_OUT___"; cat run.out; echo ""; echo "___SANKALP_ERR___"; cat run.err`;
 
-      const data = await response.json();
-      const buildRes = data.buildResult || {};
-      const buildStderr = Array.isArray(buildRes.stderr)
-        ? buildRes.stderr.map((item) => stripAnsi(item?.text || '')).join('\n').trim()
-        : '';
+  const response = await fetch(COLIRU_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'SANKALP-AI-Lab/2.0',
+    },
+    body: JSON.stringify({ cmd, src: source_code || '' }),
+    signal: combineSignals(signal, 8500),
+  });
 
-      if (typeof buildRes.code === 'number' && buildRes.code !== 0) {
-        return {
-          language: langKey,
-          language_id: config.id,
-          status: 'Compilation Error',
-          status_id: 6,
-          stdout: '',
-          stderr: '',
-          compile_output: buildStderr || 'Compilation Error',
-          compileOutput: buildStderr || 'Compilation Error',
-          time: Number(((buildRes.execTime || 0) / 1000).toFixed(3)),
-          memory: 16000,
-        };
-      }
-
-      const stdout = Array.isArray(data.stdout)
-        ? data.stdout.map((item) => stripAnsi(item?.text ?? '')).join('\n')
-        : '';
-      const stderr = Array.isArray(data.stderr)
-        ? data.stderr.map((item) => stripAnsi(item?.text ?? '')).join('\n').trim()
-        : '';
-
-      if (data.timedOut) {
-        return {
-          language: langKey,
-          language_id: config.id,
-          status: 'Time Limit Exceeded',
-          status_id: 5,
-          stdout,
-          stderr: stderr || 'Time Limit Exceeded: Program took too long to execute',
-          compile_output: '',
-          compileOutput: '',
-          time: Number(((data.execTime || 0) / 1000).toFixed(3)),
-          memory: 16000,
-        };
-      }
-
-      const exitCode = typeof data.code === 'number' ? data.code : 0;
-      const isRuntimeError = exitCode !== 0 || (!stdout && stderr.length > 0);
-      const execMs = typeof data.execTime === 'number' ? data.execTime : 0;
-
-      return {
-        language: langKey,
-        language_id: config.id,
-        status: isRuntimeError ? 'Runtime Error' : 'Accepted',
-        status_id: isRuntimeError ? 11 : 3,
-        stdout,
-        stderr,
-        compile_output: '',
-        compileOutput: '',
-        time: Number((execMs / 1000).toFixed(3)),
-        memory: 16000,
-      };
-    } catch (err) {
-      lastErr = err;
-    }
+  const rawText = await response.text();
+  if (!response.ok) {
+    throw new Error(sanitizeHttpErrorText(rawText, response.status));
   }
 
-  throw lastErr || new Error('Remote sandbox execution failed');
+  const timeSec = Number(((performance.now() - t0) / 1000).toFixed(3));
+
+  if (rawText.includes('___SANKALP_COMPILE_ERR___')) {
+    const compileErr = rawText.split('___SANKALP_COMPILE_ERR___')[1]?.trim() || 'Compilation Error';
+    return {
+      language: langKey,
+      language_id: config.id,
+      status: 'Compilation Error',
+      status_id: 6,
+      stdout: '',
+      stderr: '',
+      compile_output: compileErr,
+      compileOutput: compileErr,
+      time: timeSec,
+      memory: 16000,
+    };
+  }
+
+  const rcMatch = rawText.match(/___SANKALP_RC=(\d+)___/);
+  if (!rcMatch) {
+    throw new Error(sanitizeHttpErrorText(rawText, response.status));
+  }
+
+  const exitCode = Number(rcMatch[1]);
+  const shellNoise = rawText.split('___SANKALP_RC=')[0]?.trim() || '';
+  const afterOut = rawText.split('___SANKALP_OUT___\n')[1] ?? rawText.split('___SANKALP_OUT___')[1] ?? '';
+  const [stdoutRaw, errRaw = ''] = afterOut.split('___SANKALP_ERR___');
+  const stdout = stdoutRaw.replace(/\n$/, '');
+  const runtimeStderr = errRaw.trim();
+
+  if (exitCode === 124 || exitCode === 137) {
+    return {
+      language: langKey,
+      language_id: config.id,
+      status: 'Time Limit Exceeded',
+      status_id: 5,
+      stdout,
+      stderr: `Time Limit Exceeded: Program exceeded ${safeTimeout}s execution limit and was terminated.`,
+      compile_output: '',
+      compileOutput: '',
+      time: timeSec,
+      memory: 16000,
+    };
+  }
+
+  const combinedErr = [
+    exitCode === 139 || /Segmentation fault/i.test(shellNoise)
+      ? 'Segmentation Fault (SIGSEGV): Invalid memory access or out-of-bounds/missing & in scanf().'
+      : '',
+    runtimeStderr && !/timeout: the monitored command dumped core/i.test(runtimeStderr)
+      ? runtimeStderr
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const isRuntimeError = exitCode !== 0 || (!stdout && combinedErr.length > 0);
+
+  return {
+    language: langKey,
+    language_id: config.id,
+    status: isRuntimeError ? 'Runtime Error' : 'Accepted',
+    status_id: isRuntimeError ? 11 : 3,
+    stdout,
+    stderr: isRuntimeError ? (combinedErr || `Process exited with code ${exitCode}`) : runtimeStderr,
+    compile_output: '',
+    compileOutput: '',
+    time: timeSec,
+    memory: 16000,
+  };
 }
 
 /**
- * Poll submission result if job was queued (with strict per-request timeout so server never hangs)
+ * Compiler Explorer (Godbolt) sandbox executor — fast fallback for C, C++, and Python
  */
-async function pollSubmission(token, maxAttempts = 14, intervalMs = 350) {
+async function executeViaGodbolt({ langKey, config, source_code, stdin = '', signal }) {
+  const compilerId = GODBOLT_COMPILER_MAP[langKey];
+  if (!compilerId) {
+    throw new Error(`No Godbolt compiler configured for ${langKey}`);
+  }
+
+  const response = await fetch(`${GODBOLT_BASE_URL}/compiler/${compilerId}/compile`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'User-Agent': 'SANKALP-AI-Lab/2.0',
+    },
+    body: JSON.stringify({
+      source: source_code || '',
+      options: {
+        userArguments: langKey === 'c' || langKey === 'cpp' ? '-O0' : '',
+        executeParameters: {
+          args: '',
+          stdin: stdin || '',
+        },
+        compilerOptions: { executorRequest: true },
+        filters: { execute: true },
+      },
+    }),
+    signal: combineSignals(signal, 7500),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => '');
+    throw new Error(sanitizeHttpErrorText(errText, response.status));
+  }
+
+  const data = await response.json();
+  const buildRes = data.buildResult || {};
+  const buildStderr = Array.isArray(buildRes.stderr)
+    ? buildRes.stderr.map((item) => stripAnsi(item?.text || '')).join('\n').trim()
+    : '';
+
+  if (typeof buildRes.code === 'number' && buildRes.code !== 0) {
+    return {
+      language: langKey,
+      language_id: config.id,
+      status: 'Compilation Error',
+      status_id: 6,
+      stdout: '',
+      stderr: '',
+      compile_output: buildStderr || 'Compilation Error',
+      compileOutput: buildStderr || 'Compilation Error',
+      time: Number(((buildRes.execTime || 0) / 1000).toFixed(3)),
+      memory: 16000,
+    };
+  }
+
+  const stdout = Array.isArray(data.stdout)
+    ? data.stdout.map((item) => stripAnsi(item?.text ?? '')).join('\n')
+    : '';
+  const stderr = Array.isArray(data.stderr)
+    ? data.stderr.map((item) => stripAnsi(item?.text ?? '')).join('\n').trim()
+    : '';
+
+  if (data.timedOut) {
+    return {
+      language: langKey,
+      language_id: config.id,
+      status: 'Time Limit Exceeded',
+      status_id: 5,
+      stdout,
+      stderr: stderr || 'Time Limit Exceeded: Program took too long to execute',
+      compile_output: '',
+      compileOutput: '',
+      time: Number(((data.execTime || 0) / 1000).toFixed(3)),
+      memory: 16000,
+    };
+  }
+
+  const exitCode = typeof data.code === 'number' ? data.code : 0;
+  const isRuntimeError = exitCode !== 0 || (!stdout && stderr.length > 0);
+  const execMs = typeof data.execTime === 'number' ? data.execTime : 0;
+
+  return {
+    language: langKey,
+    language_id: config.id,
+    status: isRuntimeError ? 'Runtime Error' : 'Accepted',
+    status_id: isRuntimeError ? 11 : 3,
+    stdout,
+    stderr,
+    compile_output: '',
+    compileOutput: '',
+    time: Number((execMs / 1000).toFixed(3)),
+    memory: 16000,
+  };
+}
+
+/**
+ * Poll submission result if job was queued (strictly bounded by caller AbortSignal)
+ */
+async function pollSubmission(token, signal, maxAttempts = 10, intervalMs = 350) {
   const url = `${JUDGE0_BASE_URL}/submissions/${token}?base64_encoded=true`;
   const headers = getJudge0Headers();
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (signal?.aborted) break;
     await new Promise(resolve => setTimeout(resolve, intervalMs));
+    if (signal?.aborted) break;
     try {
       const response = await fetch(url, {
         headers,
-        signal: AbortSignal.timeout(4000),
+        signal: combineSignals(signal, 2500),
       });
       if (!response.ok) continue;
 
       const data = await response.json();
-      // Status 1 = In Queue, 2 = Processing
       if (data.status && data.status.id > 2) {
         return data;
       }
     } catch {
-      // transient network blip; continue bounded polling
+      if (signal?.aborted) break;
     }
   }
   throw new Error('Judge0 processing queue timed out.');
 }
 
-async function executeViaJudge0({ langKey, config, source_code, stdin, time_limit, memory_limit }) {
+async function executeViaJudge0({ langKey, config, source_code, stdin, time_limit, memory_limit, signal }) {
   const payload = {
     source_code: encodeBase64(source_code || ''),
     language_id: config.id,
     stdin: encodeBase64(stdin || ''),
-    cpu_time_limit: Math.min(Math.max(Number(time_limit) || 3.0, 1.0), 10.0),
+    cpu_time_limit: Math.min(Math.max(Number(time_limit) || 3.0, 1.0), 8.0),
     max_file_size: 4096,
   };
 
@@ -737,28 +866,28 @@ async function executeViaJudge0({ langKey, config, source_code, stdin, time_limi
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(7000),
+    signal: combineSignals(signal, 5500),
   });
 
-  if (!response.ok && config.fallbackId) {
+  if (!response.ok && config.fallbackId && !signal?.aborted && response.status < 500) {
     payload.language_id = config.fallbackId;
     response = await fetch(submitUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(7000),
+      signal: combineSignals(signal, 5500),
     });
   }
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Judge0 execution engine error (${response.status}): ${errorText}`);
+    const errorText = await response.text().catch(() => '');
+    throw new Error(sanitizeHttpErrorText(errorText, response.status));
   }
 
   let resultData = await response.json();
 
   if (resultData.status && (resultData.status.id === 1 || resultData.status.id === 2)) {
-    resultData = await pollSubmission(resultData.token);
+    resultData = await pollSubmission(resultData.token, signal);
   }
 
   const stdout = decodeBase64(resultData.stdout);
@@ -781,13 +910,13 @@ async function executeViaJudge0({ langKey, config, source_code, stdin, time_limi
 }
 
 /**
- * Execute single source code submission cleanly across local runners, Godbolt sandbox, and Judge0
+ * Execute source code strictly bounded to <= 10 seconds across all local and remote engines
  */
 async function executeCode({
   source_code,
   language,
   stdin = '',
-  time_limit = 3.0,
+  time_limit = 6.0,
   memory_limit = 128000,
 }) {
   const langKey = (language || '').toLowerCase().trim();
@@ -803,93 +932,126 @@ async function executeCode({
     return cachedResult;
   }
 
-  // 2. Fast local execution runners (Python, Node.js, TypeScript, Java when host runtime exists)
-  if (langKey === 'python') {
-    try {
-      const localRes = await runLocalPython(source_code, stdin, Number(time_limit) || 3.0);
-      if (localRes.success) {
-        const out = { language: langKey, language_id: config.id, ...localRes };
-        delete out.success;
-        if (out.status !== 'Time Limit Exceeded') setToCache(cacheKey, out);
-        return out;
-      }
-    } catch (err) {
-      console.warn('[Local Python Runner Warning]: Falling back to remote sandbox -', err.message);
-    }
-  }
+  const boundedSec = Math.min(Math.max(Number(time_limit) || 6.0, 1.0), 8.0);
+  const masterController = new AbortController();
+  let hardTimer = null;
 
-  if (langKey === 'javascript') {
-    try {
-      const localRes = await runLocalNode(source_code, stdin, Number(time_limit) || 3.0);
-      if (localRes.success) {
-        const out = { language: langKey, language_id: config.id, ...localRes };
-        delete out.success;
-        if (out.status !== 'Time Limit Exceeded') setToCache(cacheKey, out);
-        return out;
-      }
-    } catch (err) {
-      console.warn('[Local Node Runner Warning]: Falling back to remote sandbox -', err.message);
-    }
-  }
+  const hardTimeoutPromise = new Promise((resolve) => {
+    hardTimer = setTimeout(() => {
+      masterController.abort('Hard 10-second execution limit exceeded');
+      resolve({
+        language: langKey,
+        language_id: config.id,
+        status: 'Time Limit Exceeded',
+        status_id: 5,
+        stdout: '',
+        stderr: 'Execution terminated cleanly after 10-second limit (check for infinite loops or missing input).',
+        compile_output: '',
+        compileOutput: '',
+        time: 9.5,
+        memory: 16000,
+      });
+    }, HARD_EXECUTION_TIMEOUT_MS);
+  });
 
-  if (langKey === 'typescript') {
-    try {
-      const localRes = await runLocalTypeScript(source_code, stdin, Number(time_limit) || 3.0);
-      if (localRes.success) {
-        const out = { language: langKey, language_id: config.id, ...localRes };
-        delete out.success;
-        if (out.status !== 'Time Limit Exceeded') setToCache(cacheKey, out);
-        return out;
-      }
-    } catch (err) {
-      console.warn('[Local TS Runner Warning]: Falling back to remote sandbox -', err.message);
+  const runWork = async () => {
+    // Fast local runners first
+    if (langKey === 'python') {
+      try {
+        const localRes = await runLocalPython(source_code, stdin, boundedSec);
+        if (localRes.success) {
+          const out = { language: langKey, language_id: config.id, ...localRes };
+          delete out.success;
+          return out;
+        }
+      } catch {}
     }
-  }
 
-  if (langKey === 'java') {
-    try {
-      const localRes = await runLocalJava(source_code, stdin, Number(time_limit) || 4.0);
-      if (localRes.success) {
-        const out = { language: langKey, language_id: config.id, ...localRes };
-        delete out.success;
-        if (out.status !== 'Time Limit Exceeded') setToCache(cacheKey, out);
-        return out;
-      }
-    } catch (err) {
-      console.warn('[Local Java Runner Warning]: Falling back to remote sandbox -', err.message);
+    if (langKey === 'javascript') {
+      try {
+        const localRes = await runLocalNode(source_code, stdin, boundedSec);
+        if (localRes.success) {
+          const out = { language: langKey, language_id: config.id, ...localRes };
+          delete out.success;
+          return out;
+        }
+      } catch {}
     }
-  }
 
-  // 3. Remote execution strategy:
-  // If authenticated Judge0 key is configured, try Judge0 first with Godbolt fallback.
-  // On unauthenticated free tier, use Godbolt first for C/C++/Python (ce.judge0.com queues stall frequently), with Judge0 fallback.
-  const hasGodboltSupport = Boolean(GODBOLT_COMPILER_MAP[langKey]);
-  let result = null;
-
-  if (!JUDGE0_API_KEY && hasGodboltSupport) {
-    try {
-      result = await executeViaGodbolt({ langKey, config, source_code, stdin });
-    } catch (gbErr) {
-      console.warn(`[Godbolt ${langKey} Fallback]:`, gbErr.message);
-      result = await executeViaJudge0({ langKey, config, source_code, stdin, time_limit, memory_limit });
+    if (langKey === 'typescript') {
+      try {
+        const localRes = await runLocalTypeScript(source_code, stdin, boundedSec);
+        if (localRes.success) {
+          const out = { language: langKey, language_id: config.id, ...localRes };
+          delete out.success;
+          return out;
+        }
+      } catch {}
     }
-  } else {
-    try {
-      result = await executeViaJudge0({ langKey, config, source_code, stdin, time_limit, memory_limit });
-    } catch (jErr) {
-      if (hasGodboltSupport) {
-        console.warn(`[Judge0 Fallback to Godbolt for ${langKey}]:`, jErr.message);
-        result = await executeViaGodbolt({ langKey, config, source_code, stdin });
-      } else {
+
+    if (langKey === 'java') {
+      try {
+        const localRes = await runLocalJava(source_code, stdin, Math.min(boundedSec, 7.0));
+        if (localRes.success) {
+          const out = { language: langKey, language_id: config.id, ...localRes };
+          delete out.success;
+          return out;
+        }
+      } catch {}
+    }
+
+    const signal = masterController.signal;
+    const isCppOrC = langKey === 'c' || langKey === 'cpp';
+    const hasGodbolt = Boolean(GODBOLT_COMPILER_MAP[langKey]);
+
+    // If user configured explicit Judge0 API key, prefer Judge0 first
+    if (JUDGE0_API_KEY) {
+      try {
+        return await executeViaJudge0({ langKey, config, source_code, stdin, time_limit: boundedSec, memory_limit, signal });
+      } catch (jErr) {
+        if (signal.aborted) throw jErr;
+        if (isCppOrC) {
+          return await executeViaColiru({ langKey, config, source_code, stdin, timeLimitSec: Math.min(boundedSec, 6), signal });
+        }
         throw jErr;
       }
     }
-  }
 
-  if (result && result.status !== 'Time Limit Exceeded' && result.status !== 'Internal Error') {
-    setToCache(cacheKey, result);
+    // Free public tier: Coliru (fast, hard Linux timeout -k 1 6s) -> Godbolt fallback -> Judge0 fallback
+    if (isCppOrC) {
+      try {
+        return await executeViaColiru({ langKey, config, source_code, stdin, timeLimitSec: Math.min(boundedSec, 6), signal });
+      } catch (coliruErr) {
+        console.warn(`[Coliru ${langKey} Fallback]:`, coliruErr.message);
+        if (signal.aborted) throw coliruErr;
+      }
+    }
+
+    if (hasGodbolt && !signal.aborted) {
+      try {
+        return await executeViaGodbolt({ langKey, config, source_code, stdin, signal });
+      } catch (gbErr) {
+        console.warn(`[Godbolt ${langKey} Fallback]:`, gbErr.message);
+        if (signal.aborted) throw gbErr;
+      }
+    }
+
+    return await executeViaJudge0({ langKey, config, source_code, stdin, time_limit: boundedSec, memory_limit, signal });
+  };
+
+  try {
+    const result = await Promise.race([runWork(), hardTimeoutPromise]);
+    if (
+      result &&
+      result.status !== 'Time Limit Exceeded' &&
+      result.status !== 'Internal Error'
+    ) {
+      setToCache(cacheKey, result);
+    }
+    return result;
+  } finally {
+    clearTimeout(hardTimer);
   }
-  return result;
 }
 
 /**

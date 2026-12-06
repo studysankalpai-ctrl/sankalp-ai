@@ -160,8 +160,8 @@ export const aiApi = {
 
 // Coding Practice Lab Endpoints
 export const codingApi = {
-  executeCode: (payload) => api.post('/coding/execute', payload, { timeout: 25000 }),
-  submitSolution: (payload) => api.post('/coding/submit', payload, { timeout: 30000 }),
+  executeCode: (payload, config = {}) => api.post('/coding/execute', payload, { timeout: 11000, ...config }),
+  submitSolution: (payload, config = {}) => api.post('/coding/submit', payload, { timeout: 25000, ...config }),
   getProblems: (params) => api.get('/coding/problems', { params }),
   getProblemBySlug: (slug, params) => api.get(`/coding/problems/${slug}`, { params }),
   getLanguages: () => api.get('/coding/languages'),

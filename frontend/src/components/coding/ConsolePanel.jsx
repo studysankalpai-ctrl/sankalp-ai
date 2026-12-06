@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef } f
 import {
   Terminal as TerminalIcon,
   Play,
+  Square,
   AlertTriangle,
   CheckCircle2,
   XCircle,
@@ -92,6 +93,31 @@ const ConsolePanel = forwardRef(function ConsolePanel(
 
   const activeInputRef = useRef(null);
   const terminalScrollRef = useRef(null);
+  const execAbortRef = useRef(null);
+  const execWatchdogRef = useRef(null);
+
+  const clearExecControls = () => {
+    if (execWatchdogRef.current) {
+      window.clearTimeout(execWatchdogRef.current);
+      execWatchdogRef.current = null;
+    }
+    execAbortRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (execAbortRef.current) {
+        try { execAbortRef.current.abort('unmount'); } catch {}
+      }
+      clearExecControls();
+    };
+  }, []);
+
+  const handleStopExecution = () => {
+    if (execAbortRef.current) {
+      try { execAbortRef.current.abort('stopped_by_user'); } catch {}
+    }
+  };
 
   const terminalCommand = getTerminalCommand(language);
 
@@ -119,22 +145,37 @@ const ConsolePanel = forwardRef(function ConsolePanel(
     }
   }, [sessionStatus, currentPrompt]);
 
-  // Execute program on backend sandbox with given standard input
+  // Execute program on backend sandbox with strict 10s termination watchdog
   const executeProgram = async (stdinToPass = '', overrideStripPrompts = null) => {
     const activeStripPrompts = Array.isArray(overrideStripPrompts)
       ? overrideStripPrompts
       : stripPromptsList;
+
+    if (execAbortRef.current) {
+      try { execAbortRef.current.abort('superseded'); } catch {}
+    }
+    clearExecControls();
+
+    const controller = new AbortController();
+    execAbortRef.current = controller;
+    execWatchdogRef.current = window.setTimeout(() => {
+      try { controller.abort('timeout_10s'); } catch {}
+    }, 10200);
+
     setSessionStatus('running');
     if (onExecutionStart) onExecutionStart();
 
     try {
-      const res = await codingApi.executeCode({
-        studentId: studentId || getStudentId(),
-        language,
-        code,
-        stdin: stdinToPass,
-        problemId: mode === 'dsa' ? problemId : undefined,
-      });
+      const res = await codingApi.executeCode(
+        {
+          studentId: studentId || getStudentId(),
+          language,
+          code,
+          stdin: stdinToPass,
+          problemId: mode === 'dsa' ? problemId : undefined,
+        },
+        { signal: controller.signal }
+      );
 
       if (res.data?.success) {
         const result = res.data.data;
@@ -146,10 +187,12 @@ const ConsolePanel = forwardRef(function ConsolePanel(
             ? result.status
             : (result.status?.description || 'Executed');
 
+        const isTimeout =
+          statusStr.toLowerCase().includes('time limit') || result.status_id === 5;
         const hasCompileError =
           statusStr === 'Compilation Error' || compileOut.trim().length > 0;
         const hasRuntimeError =
-          statusStr.includes('Runtime') || (stdErr.trim().length > 0 && !stdOut);
+          isTimeout || statusStr.includes('Runtime') || (stdErr.trim().length > 0 && !stdOut);
 
         if (hasCompileError) {
           const errText = compileOut || 'Compilation Error: Check code syntax';
@@ -161,14 +204,23 @@ const ConsolePanel = forwardRef(function ConsolePanel(
           setSessionStatus('error');
           if (onExecutionError) onExecutionError(errText, result);
         } else if (hasRuntimeError) {
-          const errText = stdErr || 'Runtime Error during execution';
+          const errText =
+            stdErr ||
+            (isTimeout
+              ? 'Time Limit Exceeded: Program exceeded 10-second execution limit and was terminated.'
+              : 'Runtime Error during execution');
           const items = [];
           if (stdOut) {
             const cleanOut = extractProgramOutput(stdOut, activeStripPrompts);
             if (cleanOut) items.push({ type: 'output', text: cleanOut });
           }
           items.push({ type: 'error_output', text: errText });
-          items.push({ type: 'exit', text: `[Process terminated: ${statusStr}]` });
+          items.push({
+            type: 'exit',
+            text: isTimeout
+              ? `[Process terminated after time limit${result.time ? ` (${result.time}s)` : ''}]`
+              : `[Process terminated: ${statusStr}]`,
+          });
           setTerminalHistory((prev) => [...prev, ...items]);
           setSessionStatus('error');
           if (onExecutionError) onExecutionError(errText, result);
@@ -198,15 +250,38 @@ const ConsolePanel = forwardRef(function ConsolePanel(
         if (onExecutionError) onExecutionError(errMsg);
       }
     } catch (err) {
-      console.error('Execution error:', err);
-      const errMsg = err.response?.data?.message || err.message || 'Execution failed';
+      if (controller.signal.aborted && controller.signal.reason === 'superseded') {
+        return;
+      }
+      const isUserStop = controller.signal.aborted && controller.signal.reason === 'stopped_by_user';
+      const isTimeoutAbort =
+        (controller.signal.aborted && controller.signal.reason === 'timeout_10s') ||
+        err.code === 'ECONNABORTED';
+
+      const errMsg = isUserStop
+        ? 'Execution stopped by user.'
+        : isTimeoutAbort
+        ? 'Time Limit Exceeded: Execution terminated automatically after 10 seconds.'
+        : err.response?.data?.message || err.message || 'Execution failed';
+
       setTerminalHistory((prev) => [
         ...prev,
         { type: 'error_output', text: errMsg },
-        { type: 'exit', text: `[Process failed]` },
+        {
+          type: 'exit',
+          text: isUserStop
+            ? '[Process stopped by user]'
+            : isTimeoutAbort
+            ? '[Process terminated after 10s limit]'
+            : '[Process failed]',
+        },
       ]);
       setSessionStatus('error');
-      if (onExecutionError) onExecutionError(errMsg);
+      if (onExecutionError) {
+        onExecutionError(errMsg, isTimeoutAbort ? { status: 'Time Limit Exceeded', status_id: 5 } : undefined);
+      }
+    } finally {
+      clearExecControls();
     }
   };
 
@@ -413,6 +488,10 @@ const ConsolePanel = forwardRef(function ConsolePanel(
 
   // Reset & Clear terminal session
   const handleClear = () => {
+    if (execAbortRef.current) {
+      try { execAbortRef.current.abort('stopped_by_user'); } catch {}
+    }
+    clearExecControls();
     setSessionStatus('idle');
     setTerminalHistory([]);
     setCurrentPrompt('');
@@ -720,13 +799,27 @@ const ConsolePanel = forwardRef(function ConsolePanel(
                 </form>
               )}
 
-              {/* RUNNING SPINNER WITH LIVE ELAPSED TIMER */}
+              {/* RUNNING SPINNER WITH LIVE ELAPSED TIMER & STOP CONTROL */}
               {(sessionStatus === 'running' || isRunning || isSubmitting) && (
-                <div className="flex items-center gap-2 text-emerald-400 py-1 font-mono text-[11px] animate-in fade-in duration-150">
-                  <div className="w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin shrink-0" />
-                  <span>
-                    {isSubmitting ? 'Evaluating Test Cases...' : 'Executing Program...'} <span className="text-zinc-400 font-normal">({runningElapsed}s)</span>
-                  </span>
+                <div className="flex items-center justify-between gap-2 text-emerald-400 py-1 font-mono text-[11px] animate-in fade-in duration-150">
+                  <div className="flex items-center gap-2">
+                    <div className="w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin shrink-0" />
+                    <span>
+                      {isSubmitting ? 'Evaluating Test Cases...' : 'Executing Program...'}{' '}
+                      <span className="text-zinc-400 font-normal">({runningElapsed}s / 10s max)</span>
+                    </span>
+                  </div>
+                  {sessionStatus === 'running' && !isSubmitting && (
+                    <button
+                      type="button"
+                      onClick={handleStopExecution}
+                      className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 text-[10px] font-sans font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                      title="Terminate running execution immediately"
+                    >
+                      <Square className="w-2.5 h-2.5 fill-current" />
+                      <span>Stop</span>
+                    </button>
+                  )}
                 </div>
               )}
 
