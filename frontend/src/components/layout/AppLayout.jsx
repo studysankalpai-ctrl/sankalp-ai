@@ -43,7 +43,7 @@ export default function AppLayout() {
       {/* Main Content Area (Properly bounded between Header and Mobile Bottom Nav with safe-area support) */}
       <main
         className={`flex-1 min-w-0 min-h-0 h-full transition-all duration-300 ${
-          isMentorPage ? 'pt-[env(safe-area-inset-top,0px)]' : 'pt-[calc(3.5rem+env(safe-area-inset-top,0px))]'
+          isMentorPage ? 'pt-0' : 'pt-[calc(3.5rem+var(--mobile-top-safe))]'
         } md:pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
           sidebarCollapsed ? 'pl-0 md:pl-20' : 'pl-0 md:pl-64'
         } ${

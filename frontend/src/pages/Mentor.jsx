@@ -1309,7 +1309,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
   return (
     <div className="flex flex-col h-full w-full max-w-full bg-[#F7F8FC] dark:bg-black overflow-hidden">
       {/* Ultra-Minimal Single-Row Mobile App Bar (md:hidden) */}
-      <div className="md:hidden bg-white/95 dark:bg-[#07080d]/95 border-b border-gray-200/80 dark:border-neutral-800/90 shrink-0 w-full">
+      <div className="md:hidden bg-white dark:bg-black pt-[var(--mobile-top-safe)] border-b border-gray-200/90 dark:border-neutral-800/90 shrink-0 w-full">
         <div className="flex items-center justify-between gap-1.5 px-2 py-1.5">
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <Link
@@ -2260,7 +2260,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               onClick={() => setContextPanelOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed top-[env(safe-area-inset-top,0px)] md:top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#070709] border-l border-gray-200/80 dark:border-neutral-800/90 overflow-hidden shadow-2xl lg:shadow-none">
+            <aside className="fixed top-[var(--mobile-top-safe)] md:top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#070709] border-l border-gray-200/80 dark:border-neutral-800/90 overflow-hidden shadow-2xl lg:shadow-none">
               {/* Pinned Right Panel Tab Switcher */}
               <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-neutral-800/80 flex items-center justify-between gap-2 shrink-0 bg-gray-50/70 dark:bg-[#0a0a0d]">
                 <div className="flex-1 grid grid-cols-2 p-1 rounded-xl md:rounded-full bg-gray-200/70 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 text-[11px] font-bold">

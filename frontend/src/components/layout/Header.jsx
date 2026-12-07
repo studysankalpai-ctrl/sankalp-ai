@@ -43,7 +43,7 @@ export default function Header({ hideOnMobile = false }) {
 
   return (
     <header
-      className={`fixed top-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white dark:bg-black md:bg-white/85 md:dark:bg-black/85 md:backdrop-blur-xl border-b border-gray-200/90 dark:border-neutral-800/90 transition-all duration-300 ${
+      className={`fixed top-0 right-0 z-30 h-[calc(3.5rem+var(--mobile-top-safe))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[var(--mobile-top-safe)] md:pt-[env(safe-area-inset-top,0px)] bg-white dark:bg-black md:bg-white/85 md:dark:bg-black/85 md:backdrop-blur-xl border-b border-gray-200/90 dark:border-neutral-800/90 transition-all duration-300 ${
         hideOnMobile ? 'hidden md:flex' : 'flex'
       } items-center justify-between gap-2 px-3 sm:px-6 ${sidebarCollapsed ? 'left-0 md:left-20' : 'left-0 md:left-64'
         }`}

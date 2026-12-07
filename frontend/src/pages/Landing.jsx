@@ -955,7 +955,7 @@ export default function Landing() {
         <ScrollBookBackdrop scrollYProgress={scrollYProgress} />
 
         {/* FLOATING PILL NAVBAR (Inspired by modern detached floating glass dock) */}
-        <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pt-[env(safe-area-inset-top,0px)] pointer-events-none">
+        <header className="fixed top-3 sm:top-4 left-0 right-0 z-50 px-4 sm:px-6 pt-[var(--mobile-top-safe)] md:pt-[env(safe-area-inset-top,0px)] pointer-events-none">
           <div className="max-w-6xl mx-auto pointer-events-auto">
             <div className="h-14 sm:h-[60px] px-3 sm:px-4 rounded-full bg-[#0a0e18]/90 backdrop-blur-md border border-white/[0.12] shadow-[0_20px_50px_-14px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3">
               {/* Brand */}

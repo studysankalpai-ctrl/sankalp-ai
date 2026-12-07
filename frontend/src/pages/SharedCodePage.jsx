@@ -213,7 +213,7 @@ export default function SharedCodePage() {
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#050505] text-gray-900 dark:text-neutral-100 flex flex-col">
       {/* Minimal Top Bar */}
-      <header className="sticky top-0 z-20 bg-white dark:bg-[#0d0d0d] md:bg-white/95 md:dark:bg-[#0d0d0d]/95 md:backdrop-blur-md border-b border-gray-200 dark:border-neutral-800 px-3 sm:px-6 py-3">
+      <header className="sticky top-0 z-20 bg-white dark:bg-[#0d0d0d] md:bg-white/95 md:dark:bg-[#0d0d0d]/95 md:backdrop-blur-md border-b border-gray-200 dark:border-neutral-800 px-3 sm:px-6 pb-3 pt-[calc(0.75rem+var(--mobile-top-safe))] md:pt-3">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">

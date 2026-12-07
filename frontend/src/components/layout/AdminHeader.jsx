@@ -59,7 +59,7 @@ export default function AdminHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-30 h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-slate-900/90 backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 flex items-center justify-between shrink-0">
+    <header className="sticky top-0 z-30 h-[calc(4rem+var(--mobile-top-safe))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[var(--mobile-top-safe)] md:pt-[env(safe-area-inset-top,0px)] bg-slate-900 md:bg-slate-900/90 md:backdrop-blur-md border-b border-slate-800 px-4 sm:px-8 flex items-center justify-between shrink-0">
       {/* Left: Mobile Toggle & Breadcrumbs */}
       <div className="flex items-center gap-3">
         <button

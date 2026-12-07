@@ -52,12 +52,19 @@
   }
 }
 
-/* iOS Safe Area Insets & Dynamic Notch Protection */
+/* iOS Safe Area Insets & Top Blur Veil Clearance (--mobile-top-safe on mobile <768px) */
 :root {
   --sat: env(safe-area-inset-top, 0px);
+  --mobile-top-safe: max(env(safe-area-inset-top, 0px), 34px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
   --sar: env(safe-area-inset-right, 0px);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --mobile-top-safe: env(safe-area-inset-top, 0px);
+  }
 }
 
 .pt-safe {
