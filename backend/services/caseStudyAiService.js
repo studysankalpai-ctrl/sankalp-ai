@@ -104,7 +104,7 @@ const PRESET_CASES = [
     industry: 'Premium FMCG & Organic Food',
     headline: 'Conglomerate Launches 45% Cheaper Organic Milk Clone in Home State',
     background: 'Prakriti is a beloved regional brand operating in Uttar Pradesh and Delhi NCR, supplying A2 pure organic cow milk and desi ghee to 140,000 households at ₹85/litre with 28% gross margins. 12,000 rural farmers are locked in direct procurement contracts.',
-    crisis_context: 'National FMCG conglomerate "MegaFoods" has launched "NaturePure A2 Milk" at ₹48/litre—underpricing Prakriti by 45%. MegaFoods is offering regional retailers 3x dealer margins and flood-marketing television and billboards.',
+    crisis_context: 'National FMCG conglomerate "MegaFoods" has launched "NaturePure A2 Milk" at ₹48/litreunderpricing Prakriti by 45%. MegaFoods is offering regional retailers 3x dealer margins and flood-marketing television and billboards.',
     financial_vitals: {
       cash: 140000000, // ₹14 Cr
       burn_rate: 12000000, // ₹1.2 Cr/mo
@@ -130,7 +130,7 @@ const PRESET_CASES = [
       {
         role: 'Chief Marketing Officer (Pooja Nair)',
         stance: 'Brand Differentiation & Premium Moat',
-        statement: 'MegaFoods is blending reconstituted skimmed milk powder with synthetic A2 labeling. Do not fight them on price—we will lose against their deep pockets. Instead, launch an aggressive purity verification campaign, open-source our lab testing, and launch doorstep D2C farm visits.',
+        statement: 'MegaFoods is blending reconstituted skimmed milk powder with synthetic A2 labeling. Do not fight them on pricewe will lose against their deep pockets. Instead, launch an aggressive purity verification campaign, open-source our lab testing, and launch doorstep D2C farm visits.',
         avatar_color: 'indigo',
       },
     ],
@@ -269,7 +269,7 @@ async function simulateTurn({ scenario, current_vitals, turn_number = 1, student
     const updatedRunway = Math.round(updatedCash / (updatedBurn / 30));
 
     return {
-      time_jump_label: turn_number === 1 ? '30 Days Later — Market Reaction & Second-Order Effects' : '60 Days Later — Final Climax & Resolution',
+      time_jump_label: turn_number === 1 ? '30 Days Later  Market Reaction & Second-Order Effects' : '60 Days Later  Final Climax & Resolution',
       news_headline: turn_number === 1 ? `${scenario.company_name} Shares Volatile as Market Reacts to Strategic Shift` : `${scenario.company_name} Enters Critical Final Quarter Facing Competitor Counter-Attack`,
       market_reaction: `Following your decision, the immediate market pressure shifted dramatically. Customers took note of your stance, but competitors responded aggressively by launching targeted counter-marketing. While cash burn moderated slightly, organizational friction created new operational bottlenecks that demand urgent resolution.`,
       unintended_consequence: `Because of your aggressive resource reallocation, your key distribution channel reported delivery delays of 48 hours, causing a cluster of high-value corporate clients to request refunds.`,
@@ -305,7 +305,7 @@ Calculate the "30 Days Later" consequences:
 
 Return ONLY a valid JSON object matching this structure:
 {
-  "time_jump_label": "30 Days Later — Market Impact",
+  "time_jump_label": "30 Days Later  Market Impact",
   "news_headline": "Realistic Press / Media Ticker Headline",
   "market_reaction": "2 paragraphs describing customer, competitor, and market reactions in crisp corporate tone.",
   "unintended_consequence": "The specific surprise problem or ripple effect caused by the student's own action.",
@@ -360,7 +360,7 @@ Simulate realistic 30-day ripple consequences and update vitals. Return ONLY JSO
     console.warn('[CaseStudy AI] Simulation failed, using fallback:', err.message);
     const cashDelta = -25000000;
     return {
-      time_jump_label: '30 Days Later — Market Realignment',
+      time_jump_label: '30 Days Later  Market Realignment',
       news_headline: `${scenario.company_name} Navigates Tough Transition Amid Competitive Scrutiny`,
       market_reaction: `Your decision has been executed across operations. Customers responded favorably to the decisive leadership, but internal resource friction has surfaced. The financial burn has been adjusted while customer retention remains in balance.`,
       unintended_consequence: `Key supply chain vendors have increased their payment guarantees, placing short-term strain on working capital reserves.`,

@@ -30,9 +30,120 @@ import {
   Award,
   Layers,
   CheckCheck,
+  X,
 } from 'lucide-react';
 import useAppStore from '../store/appStore';
 import toast from 'react-hot-toast';
+
+const STUDENT_GOALS = [
+  {
+    id: 'quickstart',
+    title: 'First Time Here?',
+    desc: 'Set up in 60 seconds',
+    icon: Zap,
+    iconBox:
+      'bg-amber-50 dark:bg-amber-950/50 border-amber-200/80 dark:border-amber-800/60 text-amber-600 dark:text-amber-400',
+  },
+  {
+    id: 'viva',
+    title: 'Practice Oral Viva',
+    desc: 'Speak answers out loud',
+    icon: Mic,
+    iconBox:
+      'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200/80 dark:border-emerald-800/60 text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    id: 'mentor',
+    title: '10 & 15-Mark Answers',
+    desc: 'Scoring headings & diagrams',
+    icon: Bot,
+    iconBox:
+      'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200/80 dark:border-indigo-800/60 text-indigo-600 dark:text-indigo-400',
+  },
+  {
+    id: 'predictions',
+    title: 'Past 5-Year Papers',
+    desc: 'Solve recurring questions',
+    icon: FileCheck2,
+    iconBox:
+      'bg-sky-50 dark:bg-sky-950/50 border-sky-200/80 dark:border-sky-800/60 text-sky-600 dark:text-sky-400',
+  },
+  {
+    id: 'revision',
+    title: 'Exam Tomorrow?',
+    desc: 'Rapid revision & flashcards',
+    icon: Printer,
+    iconBox:
+      'bg-purple-50 dark:bg-purple-950/50 border-purple-200/80 dark:border-purple-800/60 text-purple-600 dark:text-purple-400',
+  },
+];
+
+const GUIDE_MODULES = [
+  {
+    id: 'quickstart',
+    step: '01',
+    title: '60-Second Quickstart (Start Here)',
+    subtitle: 'The 3 simple steps to get exam-ready right away.',
+    icon: Zap,
+    keywords: 'start setup course semester begin first time install',
+  },
+  {
+    id: 'viva',
+    step: '02',
+    title: 'AI Oral Viva-Voce Room (Spoken Practice)',
+    subtitle: 'Zero typing — speak with an external AI examiner in Hindi, English, or Hinglish.',
+    icon: Mic,
+    keywords: 'viva oral speak voice mic cross questions trap external audio hindi hinglish',
+  },
+  {
+    id: 'apikey',
+    step: '03',
+    title: 'Connect Free Groq AI Key (Zero Cost)',
+    subtitle: 'Get your personal 100% free API key in 3 clicks with private storage.',
+    icon: Key,
+    keywords: 'api key groq free token tpm console privacy vpn gsk password',
+  },
+  {
+    id: 'mentor',
+    step: '04',
+    title: 'AI Exam Mentor & Model Answers',
+    subtitle: 'How to get exact university marking scheme answers with diagrams.',
+    icon: Bot,
+    keywords: 'mentor model answers 10 marks 15 marks 5 marks 2 marks book mode headings diagrams',
+  },
+  {
+    id: 'predictions',
+    step: '05',
+    title: '5-Year Final Exam Papers & Recurring Questions',
+    subtitle: 'Target the 70% recurring questions across 2021–2025 university archives.',
+    icon: FileCheck2,
+    keywords: '5 year final paper pyq questions section a b c repeat recurring',
+  },
+  {
+    id: 'revision',
+    step: '06',
+    title: 'Quick Revision & Interactive Flashcards',
+    subtitle: 'Compressed summaries, formulas, and flip cards for exam morning recall.',
+    icon: Printer,
+    keywords: 'cheat sheet pdf print a4 download revision flashcards morning last minute',
+  },
+  {
+    id: 'hacks',
+    step: '07',
+    title: 'Golden Exam Hacks for 90%+ Marks',
+    subtitle: 'What university professors look for when checking your paper.',
+    icon: Target,
+    keywords: 'hacks tips marks 90 scoring rules diagrams table difference underline',
+  },
+  {
+    id: 'faq',
+    step: '08',
+    title: 'Frequently Asked Questions (FAQ)',
+    subtitle: 'Simple solutions for TPM limits, mobile phones, and offline storage.',
+    icon: HelpCircle,
+    keywords: 'faq help error token limit tpm mobile phone android iphone export',
+  },
+];
 
 export default function Guide() {
   const { isAiConnected, selectedCourse, selectedSemester } = useAppStore();
@@ -71,6 +182,7 @@ export default function Guide() {
   };
 
   const openAndScrollTo = (id) => {
+    setSearchQuery('');
     setOpenSections((prev) => ({
       ...prev,
       [id]: true,
@@ -80,113 +192,16 @@ export default function Guide() {
     }, 100);
   };
 
-  const handleCopyEmail = () => {
-    navigator.clipboard.writeText('study.sankalp.ai@gmail.com');
-    setCopiedEmail(true);
-    toast.success('Support email copied to clipboard!');
-    setTimeout(() => setCopiedEmail(false), 2000);
+  const handleCopyEmail = async () => {
+    try {
+      await navigator.clipboard.writeText('study.sankalp.ai@gmail.com');
+      setCopiedEmail(true);
+      toast.success('Support email copied to clipboard!');
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      toast.error('Failed to copy email');
+    }
   };
-
-  // 5 Instant Goal Pathfinders for Students
-  const STUDENT_GOALS = [
-    {
-      id: 'quickstart',
-      title: 'First Time Here?',
-      desc: 'Set up in 60 seconds',
-      icon: Zap,
-    },
-    {
-      id: 'viva',
-      title: 'Practice Oral Viva',
-      desc: 'Speak answers out loud',
-      icon: Mic,
-    },
-    {
-      id: 'mentor',
-      title: '10 & 15-Mark Answers',
-      desc: 'Scoring headings & diagrams',
-      icon: Bot,
-    },
-    {
-      id: 'predictions',
-      title: 'Past 5-Year Papers',
-      desc: 'Solve recurring questions',
-      icon: FileCheck2,
-    },
-    {
-      id: 'revision',
-      title: 'Exam Tomorrow?',
-      desc: '1-page A4 cheat sheet PDF',
-      icon: Printer,
-    },
-  ];
-
-  const GUIDE_MODULES = [
-    {
-      id: 'quickstart',
-      step: '01',
-      title: '60-Second Quickstart (Start Here)',
-      subtitle: 'The 3 simple steps to get exam-ready right away.',
-      icon: Zap,
-      keywords: 'start setup course semester begin first time install',
-    },
-    {
-      id: 'viva',
-      step: '02',
-      title: 'AI Oral Viva-Voce Room (Spoken Practice)',
-      subtitle: 'Zero typing  speak with an external AI examiner in Hindi or English.',
-      icon: Mic,
-      keywords: 'viva oral speak voice mic cross questions trap external audio hindi hinglish',
-    },
-    {
-      id: 'apikey',
-      step: '03',
-      title: 'Connect Free Groq AI Key (Zero Cost)',
-      subtitle: 'Get your personal 100% free API key in 3 clicks with private storage.',
-      icon: Key,
-      keywords: 'api key groq free token tpm console privacy vpn gsk password',
-    },
-    {
-      id: 'mentor',
-      step: '04',
-      title: 'AI Exam Mentor & Model Answers (`/mentor`)',
-      subtitle: 'How to get exact university marking scheme answers with diagrams.',
-      icon: Bot,
-      keywords: 'mentor model answers 10 marks 15 marks 5 marks 2 marks book mode headings diagrams',
-    },
-    {
-      id: 'predictions',
-      step: '05',
-      title: '5-Year Final Exam Papers & Recurring Questions',
-      subtitle: 'Target the 70% recurring questions across 2021–2025 university archives.',
-      icon: FileCheck2,
-      keywords: '5 year final paper pyq questions section a b c repeat recurring',
-    },
-    {
-      id: 'revision',
-      step: '06',
-      title: '1-Page Printable Cheat Sheet & Flashcards',
-      subtitle: 'Printable A4 PDF summary for the morning of your exam.',
-      icon: Printer,
-      keywords: 'cheat sheet pdf print a4 download revision flashcards morning last minute',
-    },
-    {
-      id: 'hacks',
-      step: '07',
-      title: 'Golden Exam Hacks for 90%+ Marks',
-      subtitle: 'What university professors look for when checking your paper.',
-      icon: Target,
-      keywords: 'hacks tips marks 90 scoring rules diagrams table difference underline',
-    },
-    {
-      id: 'faq',
-      step: '08',
-      title: 'Frequently Asked Questions (FAQ)',
-      subtitle: 'Simple solutions for TPM limits, mobile phones, and offline storage.',
-      icon: HelpCircle,
-      keywords: 'faq help error token limit tpm mobile phone android iphone export',
-    },
-  ];
 
   // Filter modules based on search query
   const filteredModules = useMemo(() => {
@@ -200,58 +215,97 @@ export default function Guide() {
     );
   }, [searchQuery]);
 
-  const allExpanded = filteredModules.every((m) => openSections[m.id]);
+  const allExpanded =
+    filteredModules.length > 0 && filteredModules.every((m) => openSections[m.id]);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8 pb-14 select-none animate-in fade-in duration-200">
-      {/* 1. Header & Purpose */}
-      <div className="space-y-2 border-b border-gray-200 dark:border-neutral-800 pb-5">
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 font-bold">
-            Student Handbook
-          </span>
-          <span className="text-xs text-gray-400 font-mono">
-            St. John's College & University Edition
+    <div className="max-w-4xl mx-auto space-y-6 pb-14 select-none animate-in fade-in duration-200">
+      {/* 1. Hero Header Card */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-[#0b0d12] border border-indigo-500/30 shadow-md shrink-0">
+            <img
+              src="/mascot/owl-hero.jpg"
+              alt="SANKALP AI"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 font-bold">
+                Student Handbook
+              </span>
+              <span className="text-[11px] text-gray-500 dark:text-neutral-400 font-mono">
+                {selectedCourse?.code || 'University'} Edition
+                {selectedSemester?.number ? ` • Sem ${selectedSemester.number}` : ''}
+              </span>
+            </div>
+            <h1 className="md:font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-950 dark:text-white">
+              SANKALP AI Student Guide
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-600 dark:text-neutral-400 max-w-xl leading-relaxed">
+              Step-by-step handbook to master oral viva practice, structured university answers, and 5-year recurring papers.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex sm:flex-col items-start sm:items-end justify-between gap-2 shrink-0">
+          {isAiConnected ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              AI Key Connected
+            </span>
+          ) : (
+            <Link
+              to="/settings"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-700 dark:text-amber-300 text-[11px] font-semibold hover:opacity-90 transition-opacity"
+            >
+              <Key className="w-3 h-3" />
+              <span>Connect Free Key →</span>
+            </Link>
+          )}
+          <span className="text-[11px] font-mono text-gray-400 dark:text-neutral-500">
+            {GUIDE_MODULES.length} Interactive Chapters
           </span>
         </div>
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-950 dark:text-white">
-          SANKALP AI Student Guide
-        </h1>
-        <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 max-w-xl leading-relaxed">
-          Everything explained in simple, step-by-step language so you can prepare for semester exams without confusion.
-        </p>
       </div>
 
       {/* 2. INSTANT PATHFINDER: "What is your goal today?" */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
-            <Compass className="w-4 h-4 text-gray-700 dark:text-gray-300" />
-            <span>What do you want to do right now?</span>
+          <h2 className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-neutral-400 flex items-center gap-1.5">
+            <Compass className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Jump by Goal</span>
           </h2>
-          <span className="text-[10px] text-gray-400 hidden sm:inline">
-            Tap any goal to jump directly to its guide
+          <span className="text-[11px] text-gray-400 dark:text-neutral-500 hidden sm:inline">
+            Click any card to open its step-by-step chapter
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-          {STUDENT_GOALS.map((goal) => {
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          {STUDENT_GOALS.map((goal, idx) => {
             const Icon = goal.icon;
+            const isLastOdd = idx === STUDENT_GOALS.length - 1;
             return (
               <button
                 key={goal.id}
                 type="button"
                 onClick={() => openAndScrollTo(goal.id)}
-                className="p-3 rounded-2xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 hover:border-black dark:hover:border-white transition-all text-left flex flex-col justify-between gap-2 shadow-2xs group cursor-pointer"
+                className={`p-3 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 hover:border-indigo-400/70 dark:hover:border-indigo-500/60 hover:-translate-y-0.5 active:scale-[0.98] transition-all text-left flex flex-col justify-between gap-2.5 shadow-2xs group cursor-pointer ${
+                  isLastOdd ? 'col-span-2 sm:col-span-1' : ''
+                }`}
               >
-                <div className="w-7 h-7 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center text-gray-900 dark:text-white group-hover:scale-110 transition-transform shrink-0">
-                  <Icon className="w-3.5 h-3.5" />
+                <div className="flex items-center justify-between w-full">
+                  <div className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${goal.iconBox}`}>
+                    <Icon className="w-3.5 h-3.5" />
+                  </div>
+                  <ArrowRight className="w-3 h-3 text-gray-300 dark:text-neutral-700 group-hover:text-indigo-500 group-hover:translate-x-0.5 transition-all" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-gray-950 dark:text-white leading-tight">
                     {goal.title}
                   </p>
-                  <p className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-1">
+                  <p className="text-[10px] text-gray-500 dark:text-neutral-400 mt-0.5 line-clamp-1">
                     {goal.desc}
                   </p>
                 </div>
@@ -262,29 +316,71 @@ export default function Guide() {
       </div>
 
       {/* 3. Search Bar + Expand / Collapse All Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
         {/* Instant Search Input */}
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search guide (e.g. viva, 10 marks, key, pdf)..."
-            className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-gray-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a] text-xs text-gray-950 dark:text-white placeholder-gray-400 focus:outline-none focus:border-black dark:focus:border-white transition-colors"
+            placeholder="Search handbook (e.g. viva, 10 marks, key, pdf)..."
+            className="w-full pl-9 pr-8 py-2 rounded-xl border border-gray-200/90 dark:border-neutral-800 bg-white dark:bg-[#0b0d12] text-xs text-gray-950 dark:text-white placeholder-gray-400 dark:placeholder-neutral-500 focus:outline-none focus:border-indigo-500 transition-colors"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
-        {/* Global Expand / Collapse All */}
-        <button
-          type="button"
-          onClick={allExpanded ? collapseAll : expandAll}
-          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 text-gray-800 dark:text-gray-200 transition-colors cursor-pointer shrink-0"
-        >
-          <ChevronsUpDown className="w-3.5 h-3.5" />
-          <span>{allExpanded ? 'Collapse All Modules' : 'Expand All Modules'}</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {searchQuery && (
+            <span className="text-[11px] font-mono text-gray-500 dark:text-neutral-400">
+              {filteredModules.length} found
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={allExpanded ? collapseAll : expandAll}
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-gray-100 dark:bg-[#0b0d12] dark:hover:bg-[#14161e] border border-gray-200/90 dark:border-neutral-800 text-gray-800 dark:text-neutral-200 transition-colors cursor-pointer shrink-0"
+          >
+            <ChevronsUpDown className="w-3.5 h-3.5 text-indigo-500" />
+            <span>{allExpanded ? 'Collapse All' : 'Expand All'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* Empty Search Fallback */}
+      {filteredModules.length === 0 && (
+        <div className="p-8 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 text-center space-y-3">
+          <div className="w-16 h-16 mx-auto rounded-2xl overflow-hidden bg-[#0b0d12] border border-indigo-500/30 shadow-md">
+            <img
+              src="/mascot/owl-thinking.jpg"
+              alt="SANKALP AI"
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <p className="text-sm font-bold text-gray-900 dark:text-white">
+            No guide chapters match "{searchQuery}"
+          </p>
+          <p className="text-xs text-gray-500 dark:text-neutral-400">
+            Try searching terms like "viva", "key", "mentor", "pdf", or "5-year".
+          </p>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="px-3.5 py-1.5 rounded-lg bg-gray-950 dark:bg-white text-white dark:text-black text-xs font-semibold cursor-pointer"
+          >
+            Reset Search
+          </button>
+        </div>
+      )}
 
       {/* 4. GUIDE MODULES ACCORDION LIST */}
       <div className="space-y-3 sm:space-y-4">
@@ -294,15 +390,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'quickstart') && (
           <div
             id="quickstart"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('quickstart')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   01
                 </span>
                 <div className="min-w-0">
@@ -373,27 +469,24 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'viva') && (
           <div
             id="viva"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('viva')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/60 flex items-center justify-center font-mono font-bold text-xs text-emerald-700 dark:text-emerald-300 shrink-0">
                   02
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-gray-950 dark:text-white flex items-center gap-2 truncate">
+                  <h3 className="md:font-display text-sm sm:text-base font-bold text-gray-950 dark:text-white flex items-center gap-2 truncate">
                     <Mic className="w-4 h-4 text-emerald-500 shrink-0" />
                     <span>AI Oral Viva-Voce Room (Spoken Practice)</span>
-                    <span className="px-1.5 py-0.2 rounded text-[8px] font-black bg-black text-white dark:bg-white dark:text-black">
-                      NEW
-                    </span>
                   </h3>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                    Zero typing  speak with an external AI examiner in Hindi, English, or Hinglish.
+                  <p className="text-[11px] text-gray-500 dark:text-neutral-400 truncate mt-0.5">
+                    Zero typing — speak with an external AI examiner in Hindi, English, or Hinglish.
                   </p>
                 </div>
               </div>
@@ -462,15 +555,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'apikey') && (
           <div
             id="apikey"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('apikey')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   03
                 </span>
                 <div className="min-w-0">
@@ -542,21 +635,21 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'mentor') && (
           <div
             id="mentor"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('mentor')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   04
                 </span>
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-bold text-gray-950 dark:text-white flex items-center gap-2 truncate">
+                  <h3 className="md:font-display text-sm sm:text-base font-bold text-gray-950 dark:text-white flex items-center gap-2 truncate">
                     <Bot className="w-4 h-4 text-indigo-500 shrink-0" />
-                    <span>AI Exam Mentor & Model Answers (`/mentor`)</span>
+                    <span>AI Exam Mentor &amp; Model Answers</span>
                   </h3>
                   <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate mt-0.5">
                     How to get exact university marking scheme answers with diagrams.
@@ -637,15 +730,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'predictions') && (
           <div
             id="predictions"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('predictions')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   05
                 </span>
                 <div className="min-w-0">
@@ -711,15 +804,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'revision') && (
           <div
             id="revision"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('revision')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   06
                 </span>
                 <div className="min-w-0">
@@ -773,15 +866,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'hacks') && (
           <div
             id="hacks"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('hacks')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   07
                 </span>
                 <div className="min-w-0">
@@ -845,15 +938,15 @@ export default function Guide() {
         {filteredModules.some((m) => m.id === 'faq') && (
           <div
             id="faq"
-            className="rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
+            className="rounded-2xl sm:rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs overflow-hidden transition-all"
           >
             <button
               type="button"
               onClick={() => toggleSection('faq')}
-              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-neutral-900/40 transition-colors"
+              className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-gray-50/70 dark:hover:bg-white/[0.02] transition-colors"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 flex items-center justify-center font-black text-xs text-gray-900 dark:text-white shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-gray-100 dark:bg-[#14161e] border border-gray-200/80 dark:border-neutral-800 flex items-center justify-center font-mono font-bold text-xs text-gray-900 dark:text-white shrink-0">
                   08
                 </span>
                 <div className="min-w-0">
@@ -908,13 +1001,13 @@ export default function Guide() {
       </div>
 
       {/* 5. Official Helpdesk & Support Card */}
-      <div className="p-5 sm:p-7 rounded-3xl bg-neutral-950 text-white border border-neutral-800 shadow-xl space-y-4">
+      <div className="p-5 sm:p-6 rounded-3xl bg-gray-950 dark:bg-[#0b0d12] text-white border border-gray-800 dark:border-neutral-800 shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <span className="text-[10px] font-mono uppercase tracking-widest text-neutral-400 font-bold block">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-indigo-400 font-bold block">
               Official Academic Helpdesk
             </span>
-            <h3 className="text-base sm:text-lg font-extrabold text-white">
+            <h3 className="md:font-display text-base sm:text-lg font-extrabold text-white">
               Need Syllabus Added or Have Questions?
             </h3>
             <p className="text-xs text-neutral-300 max-w-xl leading-relaxed">
@@ -926,7 +1019,7 @@ export default function Guide() {
             <button
               type="button"
               onClick={handleCopyEmail}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold border border-white/15 transition-colors cursor-pointer"
             >
               {copiedEmail ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copiedEmail ? 'Copied' : 'Copy Email'}</span>
@@ -942,9 +1035,9 @@ export default function Guide() {
           </div>
         </div>
 
-        <div className="pt-3 border-t border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-neutral-400 gap-2">
+        <div className="pt-3 border-t border-neutral-800/90 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-neutral-400 gap-2">
           <p>
-            Architected by <strong>Sameer Singh</strong> &bull; St. John's College, Agra
+            Architected by <strong className="text-neutral-200">Sameer Singh</strong> &bull; St. John's College, Agra
           </p>
           <p className="font-mono text-neutral-300">
             study.sankalp.ai@gmail.com

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Home,
   FolderTree,
@@ -17,12 +18,9 @@ import {
   ChevronRight,
   ChevronDown,
   GraduationCap,
-  Sparkles,
-  X,
   Sun,
   Moon,
   Mail,
-  Download,
   Smartphone,
   Mic,
   Terminal,
@@ -177,48 +175,49 @@ export default function Sidebar() {
       {/* Main Sidebar (Desktop Only — Mobile uses Native Bottom Nav & Context Sheet) */}
       <aside
         onClick={(e) => e.stopPropagation()}
-        className={`hidden md:flex fixed top-0 bottom-0 left-0 z-50 flex-col bg-white dark:bg-black border-r border-gray-200 dark:border-neutral-800 transition-all duration-300 ease-in-out shadow-none pt-0 pb-0 no-scrollbar scrollbar-transparent ${
-          sidebarCollapsed ? 'md:w-20' : 'md:w-64'
-        }`}
+        className={`hidden md:flex fixed top-0 bottom-0 left-0 z-50 flex-col bg-white/95 dark:bg-black/95 backdrop-blur-md border-r border-gray-200/80 dark:border-neutral-800/90 transition-all duration-300 ease-in-out shadow-[1px_0_0_rgba(0,0,0,0.02)] dark:shadow-[inset_-1px_0_0_rgba(255,255,255,0.04)] pt-0 pb-0 no-scrollbar scrollbar-transparent ${sidebarCollapsed ? 'md:w-20' : 'md:w-64'
+          }`}
         aria-label="Sidebar Navigation"
       >
         {/* Brand Header */}
         <div
-          className={`h-16 flex items-center justify-between px-4 ${
-            sidebarCollapsed ? 'md:justify-center md:px-0' : 'md:justify-between md:px-4'
-          } border-b border-gray-100 dark:border-neutral-800 shrink-0`}
+          className={`h-16 flex items-center justify-between px-4 ${sidebarCollapsed ? 'md:justify-center md:px-0' : 'md:justify-between md:px-4'
+            } border-b border-gray-100/90 dark:border-neutral-800/80 shrink-0`}
         >
           <Link
             to="/"
             onClick={closeMobileNav}
             className="flex items-center gap-3 overflow-hidden focus:outline-none group"
           >
-            <div className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-neutral-900 border border-gray-200/60 dark:border-neutral-800">
+            <div className="w-9 h-9 rounded-2xl overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 shadow-2xs group-hover:shadow-sm transition-all">
               <img
                 src="/Logo.png"
                 alt="SANKALP"
-                className="w-full h-full object-contain transition-transform group-hover:scale-105"
+                className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-105"
               />
             </div>
             <div className={`flex flex-col ${sidebarCollapsed ? 'md:hidden' : 'flex'}`}>
-              <span className="font-extrabold text-base sm:text-lg tracking-tight text-gray-950 dark:text-white leading-tight">
+              <span className="font-display font-extrabold text-[15px] tracking-tight text-gray-950 dark:text-white leading-tight">
                 {APP_NAME}
               </span>
-              <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">
-                Exam Mentor
+              <span className="text-[10px] text-gray-400 font-semibold tracking-wider uppercase">
+                Exam Desk
               </span>
             </div>
           </Link>
 
-          {/* Close button for mobile drawer */}
-          <button
-            onClick={closeMobileNav}
-            className="p-1.5 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors md:hidden cursor-pointer"
-            title="Close Menu"
-            aria-label="Close menu"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {/* Subtle Header Collapse Icon on Desktop when expanded */}
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              className="hidden md:inline-flex p-1.5 rounded-full text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
+              title="Collapse Sidebar"
+              aria-label="Collapse Sidebar"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Navigation Links & Modules (Smoothly scrollable, scrollbar 100% transparent/invisible) */}
@@ -305,11 +304,11 @@ export default function Sidebar() {
           )}
 
           {/* Full Navigation View (Always shown on Mobile, shown on Desktop when expanded) */}
-          <div className={`space-y-4 ${sidebarCollapsed ? 'md:hidden' : 'block'}`}>
+          <div className={`space-y-5 ${sidebarCollapsed ? 'md:hidden' : 'block'}`}>
             {/* Primary 1-Click Core Tools */}
             <div className="space-y-1">
-              <p className="px-3 pt-1 pb-1 text-[10px] font-bold tracking-wider uppercase text-gray-400 dark:text-gray-500">
-                Core Desk
+              <p className="px-3 pt-1 pb-1 text-[10px] font-mono font-semibold tracking-widest uppercase text-gray-400 dark:text-neutral-500">
+                Workspace
               </p>
               {primaryLinks.map((item) => {
                 const Icon = ICONS[item.icon] || Home;
@@ -320,36 +319,35 @@ export default function Sidebar() {
                     end={item.path === '/'}
                     onClick={closeMobileNav}
                     className={({ isActive }) =>
-                      `flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-xs sm:text-sm transition-all duration-150 group relative cursor-pointer ${
-                        isActive
-                          ? 'bg-black text-white dark:bg-white dark:text-black shadow-xs font-bold'
-                          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-900 hover:text-gray-950 dark:hover:text-white'
+                      `flex items-center gap-3 px-3 py-2.5 rounded-2xl font-medium text-[13px] transition-all duration-200 group relative cursor-pointer ${isActive
+                        ? 'bg-gray-950 text-white dark:bg-white dark:text-black shadow-sm font-bold'
+                        : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100/80 dark:hover:bg-white/[0.05] hover:text-gray-950 dark:hover:text-white hover:translate-x-0.5'
                       }`
                     }
                   >
                     {({ isActive }) => (
                       <>
                         <Icon
-                          className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform group-hover:scale-105 ${
-                            isActive
+                          className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-105 ${isActive
                               ? 'text-white dark:text-black'
                               : item.highlight
-                              ? 'text-indigo-600 dark:text-indigo-400'
-                              : 'text-gray-500 dark:text-gray-400'
-                          }`}
+                                ? 'text-indigo-600 dark:text-indigo-400'
+                                : 'text-gray-400 dark:text-gray-400'
+                            }`}
                         />
-                        <span className="truncate flex-1 font-semibold">{item.label}</span>
+                        <span className="truncate flex-1">{item.label}</span>
                         {item.badge && (
                           <span
-                            className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold tracking-wider uppercase transition-all ${
-                              item.isNew
-                                ? 'bg-emerald-500 text-white font-black shadow-2xs'
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold tracking-wider uppercase transition-all ${item.isNew
+                                ? isActive
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25'
                                 : isActive
-                                ? 'bg-white/20 dark:bg-black/10 text-white dark:text-black'
-                                : item.highlight
-                                ? 'bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400'
-                                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
-                            }`}
+                                  ? 'bg-white/20 dark:bg-black/10 text-white dark:text-black'
+                                  : item.highlight
+                                    ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400'
+                                    : 'bg-gray-100 dark:bg-neutral-800 text-gray-500'
+                              }`}
                           >
                             {item.badge}
                           </span>
@@ -362,9 +360,9 @@ export default function Sidebar() {
             </div>
 
             {/* Collapsible Sub-link Groups */}
-            <div className="pt-1 space-y-2.5">
-              <p className="px-3 text-[10px] font-bold tracking-wider uppercase text-gray-400 dark:text-gray-500">
-                Study Modules
+            <div className="pt-1 space-y-2">
+              <p className="px-3 text-[10px] font-mono font-semibold tracking-widest uppercase text-gray-400 dark:text-neutral-500">
+                Modules
               </p>
               {subLinkGroups.map((group) => {
                 const GroupIcon = ICONS[group.icon] || FolderTree;
@@ -374,85 +372,82 @@ export default function Sidebar() {
                 );
 
                 return (
-                  <div key={group.id} className="space-y-1">
+                  <div key={group.id} className="space-y-0.5">
                     {/* Accordion Group Header */}
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer select-none ${
-                        hasActiveChild
-                          ? 'text-gray-950 dark:text-white bg-gray-100/80 dark:bg-neutral-900/80 font-extrabold'
-                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-950 dark:hover:text-white hover:bg-gray-100/60 dark:hover:bg-neutral-900/40'
-                      }`}
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer select-none ${hasActiveChild
+                          ? 'text-gray-950 dark:text-white bg-gray-100/70 dark:bg-white/[0.04]'
+                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-950 dark:hover:text-white hover:bg-gray-100/50 dark:hover:bg-white/[0.03]'
+                        }`}
                     >
                       <div className="flex items-center gap-2.5 truncate">
                         <GroupIcon
-                          className={`w-4 h-4 shrink-0 ${
-                            hasActiveChild
-                              ? 'text-black dark:text-white'
-                              : 'text-gray-400 dark:text-gray-500'
-                          }`}
+                          className={`w-3.5 h-3.5 shrink-0 ${hasActiveChild
+                              ? 'text-gray-950 dark:text-white'
+                              : 'text-gray-400 dark:text-neutral-500'
+                            }`}
                         />
                         <span className="truncate">{group.title}</span>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-gray-200/60 dark:bg-neutral-800 text-gray-600 dark:text-gray-400 font-semibold">
-                          {group.items.length}
-                        </span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${
-                            isOpen ? 'rotate-180' : ''
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-gray-400 dark:text-neutral-500 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180' : ''
                           }`}
-                        />
-                      </div>
+                      />
                     </button>
 
-                    {/* Sub-links with clean connector border */}
-                    {isOpen && (
-                      <div className="ml-4 pl-3 border-l-2 border-gray-200 dark:border-neutral-800 space-y-0.5 py-1 animate-in fade-in duration-150">
-                        {group.items.map((sub) => {
-                          const SubIcon = ICONS[sub.icon] || Star;
-                          return (
-                            <NavLink
-                              key={sub.path}
-                              to={sub.path}
-                              onClick={closeMobileNav}
-                              className={({ isActive }) =>
-                                `flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-all cursor-pointer ${
-                                  isActive
-                                    ? 'bg-black text-white dark:bg-white dark:text-black font-bold shadow-2xs'
-                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-950 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-900'
-                                }`
-                              }
-                            >
-                              {({ isActive }) => (
-                                <>
-                                  <SubIcon
-                                    className={`w-3.5 h-3.5 shrink-0 ${
-                                      isActive
-                                        ? 'text-white dark:text-black'
-                                        : 'text-gray-400 dark:text-gray-500'
-                                    }`}
-                                  />
-                                  <span className="truncate flex-1">{sub.label}</span>
-                                  {sub.badge && (
-                                    <span
-                                      className={`px-1.5 py-0.2 rounded text-[8px] font-extrabold uppercase ${
-                                        isActive
-                                          ? 'bg-white/20 dark:bg-black/10 text-white dark:text-black'
-                                          : 'bg-gray-100 dark:bg-neutral-800 text-gray-500'
-                                      }`}
-                                    >
-                                      {sub.badge}
-                                    </span>
+                    {/* Smooth Accordion Sub-links with refined tree hairline */}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <div className="ml-4 pl-2.5 border-l border-gray-200/90 dark:border-neutral-800/90 space-y-0.5 py-1">
+                            {group.items.map((sub) => {
+                              const SubIcon = ICONS[sub.icon] || Star;
+                              return (
+                                <NavLink
+                                  key={sub.path}
+                                  to={sub.path}
+                                  onClick={closeMobileNav}
+                                  className={({ isActive }) =>
+                                    `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-all duration-150 cursor-pointer border ${isActive
+                                      ? 'bg-gray-900/5 dark:bg-white/[0.08] text-gray-950 dark:text-white font-semibold border-gray-200/80 dark:border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                                      : 'border-transparent text-gray-600 dark:text-gray-400 font-medium hover:text-gray-950 dark:hover:text-white hover:bg-gray-100/60 dark:hover:bg-white/[0.04] hover:translate-x-0.5'
+                                    }`
+                                  }
+                                >
+                                  {({ isActive }) => (
+                                    <>
+                                      <SubIcon
+                                        className={`w-3.5 h-3.5 shrink-0 ${isActive
+                                            ? 'text-indigo-600 dark:text-white'
+                                            : 'text-gray-400 dark:text-neutral-500'
+                                          }`}
+                                      />
+                                      <span className="truncate flex-1">{sub.label}</span>
+                                      {sub.badge && !isActive && (
+                                        <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-mono font-semibold uppercase bg-gray-100 dark:bg-neutral-900 text-gray-500 dark:text-gray-400 border border-gray-200/60 dark:border-neutral-800">
+                                          {sub.badge}
+                                        </span>
+                                      )}
+                                      {isActive && (
+                                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-white shrink-0" />
+                                      )}
+                                    </>
                                   )}
-                                </>
-                              )}
-                            </NavLink>
-                          );
-                        })}
-                      </div>
-                    )}
+                                </NavLink>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               })}
@@ -461,7 +456,7 @@ export default function Sidebar() {
 
           {/* Desktop Mini Icon Sidebar (ONLY rendered on Desktop when collapsed) */}
           <div className={`space-y-3 ${sidebarCollapsed ? 'hidden md:block' : 'hidden'}`}>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               {primaryLinks.map((item) => {
                 const Icon = ICONS[item.icon] || Home;
                 return (
@@ -471,20 +466,19 @@ export default function Sidebar() {
                     end={item.path === '/'}
                     onClick={closeMobileNav}
                     className={({ isActive }) =>
-                      `flex items-center justify-center p-2.5 rounded-xl transition-all ${
-                        isActive
-                          ? 'bg-black text-white dark:bg-white dark:text-black shadow-xs'
-                          : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-neutral-900 hover:text-gray-950 dark:hover:text-white'
+                      `flex items-center justify-center p-2.5 rounded-2xl transition-all ${isActive
+                        ? 'bg-gray-950 text-white dark:bg-white dark:text-black shadow-sm'
+                        : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-white/[0.06] hover:text-gray-950 dark:hover:text-white'
                       }`
                     }
                     title={item.label}
                   >
-                    <Icon className="w-5 h-5 shrink-0" />
+                    <Icon className="w-4.5 h-4.5 shrink-0" />
                   </NavLink>
                 );
               })}
             </div>
-            <div className="border-t border-gray-200 dark:border-neutral-800 pt-2 space-y-1">
+            <div className="border-t border-gray-200/80 dark:border-neutral-800/80 pt-2.5 space-y-1">
               {subLinkGroups.flatMap((g) => g.items).map((item) => {
                 const Icon = ICONS[item.icon] || Star;
                 return (
@@ -493,10 +487,9 @@ export default function Sidebar() {
                     to={item.path}
                     onClick={closeMobileNav}
                     className={({ isActive }) =>
-                      `flex items-center justify-center p-2.5 rounded-xl transition-all ${
-                        isActive
-                          ? 'bg-black text-white dark:bg-white dark:text-black shadow-xs'
-                          : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-neutral-900 hover:text-gray-950 dark:hover:text-white'
+                      `flex items-center justify-center p-2.5 rounded-xl transition-all border ${isActive
+                        ? 'bg-gray-900/5 dark:bg-white/[0.1] text-indigo-600 dark:text-white border-gray-200 dark:border-white/[0.12]'
+                        : 'border-transparent text-gray-500 hover:bg-gray-100 dark:hover:bg-white/[0.05] hover:text-gray-950 dark:hover:text-white'
                       }`
                     }
                     title={item.label}
@@ -509,129 +502,89 @@ export default function Sidebar() {
           </div>
         </div>
 
-        {/* AI Key Status & Support Card (Always shown on Mobile, shown on Desktop when expanded) */}
-        <div
-          className={`mx-3 mb-2 p-3 rounded-2xl bg-gray-50 dark:bg-[#0a0a0a] border border-gray-200 dark:border-neutral-800 shadow-2xs space-y-2 ${
-            sidebarCollapsed ? 'md:hidden' : 'block'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="relative flex h-2 w-2 shrink-0">
-                {isAiConnected && (
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex rounded-full h-2 w-2 ${
-                    isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'
-                  }`}
-                />
-              </span>
-              <span className="text-xs font-bold text-gray-900 dark:text-white truncate">
-                {isAiConnected ? 'SANKALP AI Active' : 'AI Key Required'}
-              </span>
-            </div>
-            <Link
-              to="/settings"
-              onClick={closeMobileNav}
-              className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-gray-200/70 hover:bg-gray-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 text-gray-800 dark:text-gray-200 border border-gray-300/60 dark:border-neutral-800 transition-colors shrink-0"
-            >
-              {isAiConnected ? 'Settings' : 'Connect'}
-            </Link>
-          </div>
-
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-snug">
-            {isAiConnected
-              ? 'Exam mentor & oral viva room ready.'
-              : 'Connect Groq API key in Settings to activate AI.'}
-          </p>
-
-          <div className="pt-2 border-t border-gray-200/60 dark:border-neutral-800/80">
-            <a
-              href="mailto:study.sankalp.ai@gmail.com"
-              className="flex items-center gap-1.5 text-[11px] font-medium text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white transition-colors truncate"
-              title="Support & Queries"
-            >
-              <Mail className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-              <span className="truncate">study.sankalp.ai@gmail.com</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Sidebar Footer Controls */}
-        <div className="p-3 border-t border-gray-100 dark:border-neutral-800 space-y-1.5 shrink-0">
-          {/* Mobile PWA Install Button */}
-          {!isInstalled && (
-            <button
-              onClick={() => {
-                promptInstall();
-                closeMobileNav();
-              }}
-              className={`w-full flex items-center gap-2.5 py-2 px-2.5 text-xs font-bold rounded-xl transition-all ${
-                sidebarCollapsed ? 'justify-between md:justify-center md:px-0' : 'justify-between'
-              } bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 cursor-pointer`}
-              title="Install SANKALP Mobile App"
-            >
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-4 h-4 text-indigo-500 shrink-0" />
-                <span className={sidebarCollapsed ? 'md:hidden' : 'inline'}>Install Mobile App</span>
-              </div>
-              <span
-                className={`text-[9px] px-1.5 py-0.5 rounded-full bg-indigo-600 text-white font-extrabold uppercase ${
-                  sidebarCollapsed ? 'md:hidden' : 'inline'
-                }`}
+        {/* Sleek Streamlined Bottom Utility Dock */}
+        <div className="p-3 border-t border-gray-100/90 dark:border-neutral-800/80 space-y-2 shrink-0 bg-white/60 dark:bg-black/60">
+          {/* Compact AI Status & Support Row (when expanded) */}
+          {!sidebarCollapsed && (
+            <div className="p-2.5 rounded-2xl bg-gray-50/90 dark:bg-[#09090b] border border-gray-200/80 dark:border-neutral-800/90 flex items-center justify-between gap-2">
+              <Link
+                to="/settings"
+                onClick={closeMobileNav}
+                className="flex items-center gap-2 min-w-0 flex-1 group/st"
+                title={isAiConnected ? 'SANKALP AI Connected' : 'Connect Groq key in Settings'}
               >
-                App
-              </span>
-            </button>
+                <span className="relative flex h-2 w-2 shrink-0">
+                  {isAiConnected && (
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'
+                      }`}
+                  />
+                </span>
+                <span className="text-[11px] font-semibold text-gray-800 dark:text-gray-200 truncate group-hover/st:underline">
+                  {isAiConnected ? 'AI Mentor Active' : 'Connect Key'}
+                </span>
+              </Link>
+
+              <a
+                href="mailto:study.sankalp.ai@gmail.com"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors shrink-0"
+                title="Support: study.sankalp.ai@gmail.com"
+                aria-label="Contact Support"
+              >
+                <Mail className="w-3.5 h-3.5" />
+              </a>
+            </div>
           )}
 
-          {/* Quick Theme Toggle */}
-          <button
-            onClick={() => {
-              toggleTheme();
-              toast.success(darkMode ? 'Switched to Light Mode' : 'Switched to Dark Mode', { id: 'sidebar-theme-toast' });
-            }}
-            className={`w-full flex items-center gap-2.5 py-2 px-2.5 text-xs font-medium rounded-xl transition-colors ${
-              sidebarCollapsed ? 'justify-between md:justify-center md:px-0' : 'justify-between'
-            } text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-neutral-900 cursor-pointer`}
-            title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-          >
-            <div className="flex items-center gap-2">
-              {darkMode ? (
-                <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-              ) : (
-                <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
-              )}
-              <span className={sidebarCollapsed ? 'md:hidden' : 'inline'}>
-                {darkMode ? 'Light Theme' : 'Dark Theme'}
-              </span>
-            </div>
-            <span
-              className={`text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-neutral-800 text-gray-500 ${
-                sidebarCollapsed ? 'md:hidden' : 'inline'
-              }`}
-            >
-              {darkMode ? 'Dark' : 'Light'}
-            </span>
-          </button>
-
-          {/* Sidebar Collapse/Expand Toggle (desktop only) */}
-          <div className="hidden md:flex">
+          {/* Compact Action Row: Install + Theme Toggle (+ Expand when collapsed) */}
+          <div className={`flex items-center gap-1.5 ${sidebarCollapsed ? 'flex-col' : 'flex-row'}`}>
             <button
-              onClick={toggleSidebar}
-              className="w-full flex items-center justify-center gap-2 py-2 text-xs font-medium text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg hover:bg-gray-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
-              title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+              type="button"
+              onClick={() => {
+                toggleTheme();
+                toast.success(darkMode ? 'Switched to Light Mode' : 'Switched to Dark Mode', { id: 'sidebar-theme-toast' });
+              }}
+              className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-[11px] font-semibold rounded-xl transition-all border border-gray-200/70 dark:border-neutral-800/90 bg-gray-50/70 dark:bg-neutral-900/60 text-gray-700 dark:text-gray-300 hover:text-gray-950 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 cursor-pointer ${sidebarCollapsed ? 'w-full' : 'flex-1'
+                }`}
+              title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {sidebarCollapsed ? (
-                <ChevronRight className="w-4 h-4" />
+              {darkMode ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               ) : (
-                <>
-                  <ChevronLeft className="w-4 h-4" />
-                  <span>Collapse Sidebar</span>
-                </>
+                <Moon className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
               )}
+              {!sidebarCollapsed && <span>{darkMode ? 'Light' : 'Dark'}</span>}
             </button>
+
+            {!isInstalled && (
+              <button
+                type="button"
+                onClick={() => {
+                  promptInstall();
+                  closeMobileNav();
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 text-[11px] font-bold rounded-xl transition-all bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 cursor-pointer ${sidebarCollapsed ? 'w-full' : 'flex-1'
+                  }`}
+                title="Install App"
+              >
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                {!sidebarCollapsed && <span>Install</span>}
+              </button>
+            )}
+
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                className="w-full flex items-center justify-center py-2 rounded-xl text-gray-500 hover:text-gray-950 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
+                title="Expand Sidebar"
+                aria-label="Expand Sidebar"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </aside>

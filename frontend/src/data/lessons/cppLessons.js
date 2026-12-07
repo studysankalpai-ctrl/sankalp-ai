@@ -14,7 +14,7 @@ export const cppLessons = [
     keyPoints: [
       'Every statement ends with a semicolon ; (just like a full stop ".").',
       '<< points FROM your text TO cout (screen); endl drops down to a new line.',
-      'Comments after // are notes for humans — C++ completely skips them.',
+      'Comments after // are notes for humans  C++ completely skips them.',
       'Code always begins running at int main() { ... }.',
     ],
     syntaxTitle: 'Minimal 6-Line C++ Skeleton',
@@ -176,7 +176,7 @@ int main() {
     analogy:
       'Think of arrows telling data which direction to travel: cout << pushes data OUT to screen; cin >> pulls typed data IN into a variable.',
     whyWeNeedIt:
-      'You never have to memorize %d or %lf like C — cin and cout automatically detect whether your box holds a whole number, decimal, or word.',
+      'You never have to memorize %d or %lf like C  cin and cout automatically detect whether your box holds a whole number, decimal, or word.',
     keyPoints: [
       'cout << moves output outward; cin >> receives keyboard input inward.',
       'Chaining works cleanly: cin >> a >> b; reads two numbers in one line.',
@@ -474,7 +474,7 @@ int main() {
     definition:
       'Along with standard if-else, for, and while loops, C++11 lets you read every element in an array directly via "for (int x : nums)" without worrying about array indices!',
     analogy:
-      'Think of "for (int x : nums)" like taking one candy after another out of a bowl until the bowl is empty — zero counting mistakes!',
+      'Think of "for (int x : nums)" like taking one candy after another out of a bowl until the bowl is empty  zero counting mistakes!',
     whyWeNeedIt:
       'Range-based loops prevent classic off-by-one array bugs while summing, filtering, or searching collections.',
     keyPoints: [
@@ -617,13 +617,13 @@ int main() {
     level: 'Intermediate',
     duration: '14 min',
     definition:
-      'C++ supports Function Overloading (two functions sharing the same name with different inputs) and References (int &x — an easier, safer alias to modify the original variable directly without pointer * syntax).',
+      'C++ supports Function Overloading (two functions sharing the same name with different inputs) and References (int &x  an easier, safer alias to modify the original variable directly without pointer * syntax).',
     analogy:
-      'A Reference (int &x) is a nickname for the exact same person — call "Rohan" or his nickname "Sunny", both update the exact same variable!',
+      'A Reference (int &x) is a nickname for the exact same person  call "Rohan" or his nickname "Sunny", both update the exact same variable!',
     whyWeNeedIt:
       'You can create clean area(side) and area(l, w) under one memorable name, and swap variables cleanly with void swap(int &x, int &y).',
     keyPoints: [
-      'References (int &ref) MUST bind cleanly to real variables — no * dereferencing needed!',
+      'References (int &ref) MUST bind cleanly to real variables  no * dereferencing needed!',
       'Default parameters like bonus = 5 work automatically when omitted by caller.',
       'Overloaded functions must differ in parameter count or parameter types.',
     ],
@@ -1264,9 +1264,9 @@ int main() {
     level: 'Exam Prep',
     duration: '15 min',
     definition:
-      'map<Key, Value> stores sorted key-value pairs, while unordered_map<Key, Value> gives blazing-fast O(1) lookups — perfect for counting frequencies and Two-Sum interview problems!',
+      'map<Key, Value> stores sorted key-value pairs, while unordered_map<Key, Value> gives blazing-fast O(1) lookups  perfect for counting frequencies and Two-Sum interview problems!',
     analogy:
-      'Counting letters with freq[ch]++ is like keeping tally marks beside each letter on a chalkboard — if the letter was never seen before, C++ automatically starts it at 0 then adds 1!',
+      'Counting letters with freq[ch]++ is like keeping tally marks beside each letter on a chalkboard  if the letter was never seen before, C++ automatically starts it at 0 then adds 1!',
     whyWeNeedIt:
       'Hash maps turn slow O(n^2) nested loops into clean single-pass O(n) solutions.',
     keyPoints: [

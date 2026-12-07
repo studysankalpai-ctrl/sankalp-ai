@@ -579,36 +579,41 @@ const ConsolePanel = forwardRef(function ConsolePanel(
   const showTestCasesTab =
     mode === 'dsa' && (testResults || (sampleTestCases && sampleTestCases.length > 0));
 
+  const isStatError =
+    Boolean(error) ||
+    (executionStats?.status &&
+      /error|exceeded|wrong|failed|terminated/i.test(executionStats.status));
+
   return (
     <div
-      className={`w-full bg-white dark:bg-[#08090d] rounded-xl border border-gray-200 dark:border-neutral-800/90 flex flex-col overflow-hidden transition-all duration-200 shadow-md dark:shadow-2xl ${
-        isExpanded ? 'h-[340px] sm:h-[460px]' : 'h-[190px] sm:h-[230px]'
+      className={`w-full bg-white dark:bg-[#08090d] rounded-xl border border-gray-200/85 dark:border-neutral-800/90 flex flex-col overflow-hidden transition-all duration-200 shadow-sm dark:shadow-xl ${
+        isExpanded ? 'h-[320px] sm:h-[430px]' : 'h-[175px] sm:h-[210px]'
       }`}
     >
       {/* ============================================================ */}
       {/* TOP HEADER                                                   */}
       {/* ============================================================ */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-gray-50 dark:bg-[#10121a] border-b border-gray-200 dark:border-neutral-800/90 select-none text-xs">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between px-2.5 py-1 bg-gray-50/95 dark:bg-[#101218] border-b border-gray-200/85 dark:border-neutral-800/90 select-none text-xs">
+        <div className="flex items-center gap-1.5">
           {/* Main Terminal Tab */}
           <button
             type="button"
             onClick={() => onTabChange && onTabChange('console')}
-            className={`px-3 py-1 rounded-lg font-medium flex items-center gap-1.5 transition-colors ${
+            className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
               activeTab === 'console' ||
               activeTab === 'output' ||
               activeTab === 'input' ||
               activeTab === 'errors'
-                ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-sm border border-gray-200/80 dark:border-transparent'
+                ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-2xs border border-gray-200/80 dark:border-neutral-700/70'
                 : 'text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-neutral-200 hover:bg-gray-200/60 dark:hover:bg-neutral-800/40'
             }`}
           >
-            <TerminalIcon className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+            <TerminalIcon className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
             <span>Terminal</span>
             {error ? (
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
             ) : terminalHistory.length > 1 ? (
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
             ) : null}
           </button>
 
@@ -617,17 +622,17 @@ const ConsolePanel = forwardRef(function ConsolePanel(
             <button
               type="button"
               onClick={() => onTabChange && onTabChange('testcases')}
-              className={`px-3 py-1 rounded-lg font-medium flex items-center gap-1.5 transition-colors ${
+              className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer ${
                 activeTab === 'testcases'
-                  ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-sm border border-gray-200/80 dark:border-transparent'
+                  ? 'bg-white dark:bg-neutral-800 text-gray-900 dark:text-white shadow-2xs border border-gray-200/80 dark:border-neutral-700/70'
                   : 'text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-neutral-200 hover:bg-gray-200/60 dark:hover:bg-neutral-800/40'
               }`}
             >
-              <Layers className="w-3.5 h-3.5 text-purple-500 dark:text-purple-400" />
-              <span>DSA Test Cases</span>
+              <Layers className="w-3 h-3 text-purple-500 dark:text-purple-400" />
+              <span>Test Cases</span>
               {testResults && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                  className={`px-1 py-0.2 rounded-full text-[10px] font-mono ${
                     testResults.status === 'Accepted'
                       ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300'
                       : 'bg-rose-500/20 text-rose-600 dark:text-rose-300'
@@ -644,20 +649,30 @@ const ConsolePanel = forwardRef(function ConsolePanel(
           <button
             type="button"
             onClick={handleClear}
-            className="text-[11px] text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white px-2 py-0.5 rounded bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 transition-colors flex items-center gap-1 shadow-2xs"
+            className="text-[11px] font-medium text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white px-2 py-0.5 rounded-md hover:bg-gray-200/70 dark:hover:bg-neutral-800/60 transition-colors flex items-center gap-1 cursor-pointer"
             title="Restart terminal session"
           >
-            <RotateCcw className="w-3 h-3 text-gray-500 dark:text-neutral-400" />
+            <RotateCcw className="w-3 h-3" />
             <span>Clear</span>
           </button>
         </div>
 
         {/* Right stats & controls */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5">
           {executionStats && (
-            <div className="hidden sm:flex items-center gap-2 text-[11px] text-gray-600 dark:text-neutral-400 font-mono">
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-white dark:bg-neutral-800 text-gray-800 dark:text-neutral-200 border-gray-200 dark:border-neutral-700 flex items-center gap-1 shadow-2xs">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+            <div className="hidden sm:flex items-center gap-2 text-[10px] text-gray-600 dark:text-neutral-400 font-mono">
+              <span
+                className={`px-2 py-0.5 rounded-full font-semibold border flex items-center gap-1 ${
+                  isStatError
+                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                }`}
+              >
+                {isStatError ? (
+                  <AlertTriangle className="w-3 h-3 text-rose-500 dark:text-rose-400" />
+                ) : (
+                  <CheckCircle2 className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />
+                )}
                 <span>{executionStats.status || 'Executed'}</span>
               </span>
               {executionStats.time && (
@@ -679,7 +694,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
             type="button"
             onClick={onToggleExpand}
             title={isExpanded ? 'Collapse Console' : 'Expand Console'}
-            className="p-1 rounded text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors"
+            className="p-1 rounded-md text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
           >
             {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
@@ -689,7 +704,7 @@ const ConsolePanel = forwardRef(function ConsolePanel(
               type="button"
               onClick={onClose}
               title="Close Terminal"
-              className="p-1 rounded text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+              className="p-1 rounded-md text-gray-500 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -921,11 +936,11 @@ const ConsolePanel = forwardRef(function ConsolePanel(
 
               {/* IDLE READY STATE */}
               {sessionStatus === 'idle' && terminalHistory.length === 0 && !error && (
-                <div className="flex flex-col items-center justify-center h-full text-neutral-500 py-6 text-center font-sans">
-                  <TerminalIcon className="w-8 h-8 text-neutral-700 mb-2 stroke-1" />
+                <div className="flex flex-col items-center justify-center h-full text-neutral-500 py-4 text-center font-sans">
+                  <TerminalIcon className="w-6 h-6 text-indigo-400/80 mb-1.5" />
                   <p className="text-neutral-300 text-xs font-medium">Terminal Ready</p>
-                  <p className="text-neutral-500 text-[11px] mt-1 max-w-sm">
-                    Click <span className="text-white font-semibold">Run (Ctrl+Enter)</span> to execute your program. Prompts and inputs appear inline right here in real time.
+                  <p className="text-neutral-500 text-[11px] mt-0.5 max-w-sm">
+                    Press <kbd className="px-1.5 py-0.5 rounded bg-neutral-800/90 border border-neutral-700 text-neutral-300 font-mono text-[10px]">Ctrl+Enter</kbd> or click <span className="text-emerald-400 font-semibold">Run</span>.
                   </p>
                 </div>
               )}

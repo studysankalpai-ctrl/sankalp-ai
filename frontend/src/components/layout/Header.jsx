@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Menu,
-  Search,
   Sun,
   Moon,
   Settings,
@@ -16,7 +15,7 @@ import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 import toast from 'react-hot-toast';
 
-export default function Header() {
+export default function Header({ hideOnMobile = false }) {
   const { isInstalled, promptInstall } = usePwaStore();
   const {
     sidebarCollapsed,
@@ -24,7 +23,6 @@ export default function Header() {
     setAcademicSheetOpen,
     darkMode,
     toggleTheme,
-    setSearchOpen,
     isAiConnected,
     courses,
     semesters,
@@ -45,12 +43,13 @@ export default function Header() {
 
   return (
     <header
-      className={`fixed top-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/90 dark:bg-black/90 backdrop-blur-md border-b border-gray-200/80 dark:border-gray-800/80 transition-all duration-300 flex items-center justify-between gap-2 px-3 sm:px-6 ${
-        sidebarCollapsed ? 'left-0 md:left-20' : 'left-0 md:left-64'
-      }`}
+      className={`fixed top-0 right-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/90 dark:bg-black/90 md:bg-white/85 md:dark:bg-black/85 backdrop-blur-md md:backdrop-blur-xl border-b border-gray-200/80 dark:border-gray-800/80 md:border-gray-200/70 md:dark:border-neutral-800/80 transition-all duration-300 ${
+        hideOnMobile ? 'hidden md:flex' : 'flex'
+      } items-center justify-between gap-2 px-3 sm:px-6 ${sidebarCollapsed ? 'left-0 md:left-20' : 'left-0 md:left-64'
+        }`}
     >
-      {/* Left: Mobile Native App Brand + Desktop Sidebar Toggle & Global Search */}
-      <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 max-w-xs sm:max-w-md">
+      {/* Left: Mobile Native App Brand + Desktop Sidebar Toggle */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {/* Mobile App Brand Logo Icon Only (Text hidden on mobile for clean app bar) */}
         <Link
           to="/dashboard"
@@ -69,40 +68,17 @@ export default function Header() {
         {/* Desktop Sidebar Toggle Button */}
         <button
           onClick={toggleSidebar}
-          className="hidden md:flex p-2 rounded-xl text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors shrink-0 cursor-pointer"
+          className="hidden md:flex p-2 rounded-full text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-neutral-900 transition-all shrink-0 cursor-pointer"
           title={sidebarCollapsed ? "Expand Sidebar (Ctrl+B)" : "Collapse Sidebar"}
         >
           <Menu className="w-4 h-4" />
-        </button>
-
-        {/* Desktop Search Button */}
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="hidden sm:flex w-full items-center justify-between px-3 py-1.5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900/60 text-gray-400 hover:border-gray-300 dark:hover:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-900 transition-all text-xs sm:text-sm group"
-        >
-          <div className="flex items-center gap-2 truncate">
-            <Search className="w-4 h-4 text-gray-400 group-hover:text-indigo-500 transition-colors shrink-0" />
-            <span className="truncate">Search syllabus & questions...</span>
-          </div>
-          <kbd className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-gray-400 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded shadow-2xs shrink-0">
-            Ctrl K
-          </kbd>
         </button>
       </div>
 
       {/* Right: Academic Context Selector + Actions */}
       <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
-        {/* Mobile Search Icon Button */}
-        <button
-          onClick={() => setSearchOpen(true)}
-          className="sm:hidden p-1.5 rounded-xl text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0 cursor-pointer"
-          title="Search"
-          aria-label="Search"
-        >
-          <Search className="w-4 h-4" />
-        </button>
         {/* Course, Semester & Subject Selector - Zero Latency (0ms) */}
-        <div className="hidden sm:flex items-center gap-1.5 md:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-800 text-xs">
+        <div className="hidden sm:flex items-center gap-1.5 md:gap-2 px-2.5 sm:px-3 md:px-3.5 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-gray-900/60 md:dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 md:dark:border-neutral-800 md:shadow-2xs text-xs">
           <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
 
           {/* 1. Course select */}
@@ -175,7 +151,7 @@ export default function Header() {
           </div>
         </div>
 
-        {/* Mobile Degree & Subject Badge — opens Native Academic Bottom Sheet */}
+        {/* Mobile Degree & Subject Badge  opens Native Academic Bottom Sheet */}
         <button
           type="button"
           onClick={() => setAcademicSheetOpen(true)}
@@ -190,17 +166,15 @@ export default function Header() {
         {/* AI Key Status Pill */}
         <Link
           to="/settings"
-          className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors shrink-0 ${
-            isAiConnected
+          className={`flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 md:px-3 py-1 sm:py-1.5 rounded-xl md:rounded-full text-[11px] sm:text-xs font-semibold border transition-all shrink-0 ${isAiConnected
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
               : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800 animate-pulse'
-          }`}
+            }`}
           title={isAiConnected ? 'SANKALP AI Active (Click to manage settings)' : 'Connect SANKALP AI in Settings'}
         >
           <span
-            className={`w-2 h-2 rounded-full ${
-              isAiConnected ? 'bg-emerald-500' : 'bg-amber-500'
-            }`}
+            className={`w-2 h-2 rounded-full ${isAiConnected ? 'bg-emerald-500' : 'bg-amber-500'
+              }`}
           />
           <span className="hidden sm:inline">
             {isAiConnected ? 'SANKALP AI Active' : 'Setup AI Mentor'}
@@ -215,7 +189,7 @@ export default function Header() {
           <button
             type="button"
             onClick={promptInstall}
-            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-colors shrink-0 cursor-pointer"
+            className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800/80 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition-all shrink-0 cursor-pointer"
             title="Install SANKALP App on this device"
           >
             <Download className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -230,7 +204,7 @@ export default function Header() {
             toggleTheme();
             toast.success(darkMode ? 'Light mode enabled' : 'Dark mode enabled', { id: 'theme-toast' });
           }}
-          className="p-1.5 sm:p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+          className="p-1.5 sm:p-2 rounded-xl md:rounded-full text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 md:dark:hover:bg-neutral-900 transition-all shrink-0 cursor-pointer"
           title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
         >
           {darkMode ? (
@@ -243,7 +217,7 @@ export default function Header() {
         {/* Settings Shortcut (Desktop only) */}
         <Link
           to="/settings"
-          className="hidden sm:inline-flex p-2 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shrink-0"
+          className="hidden sm:inline-flex p-2 rounded-xl md:rounded-full text-gray-500 hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 md:dark:hover:bg-neutral-900 transition-all shrink-0"
           title="Settings"
         >
           <Settings className="w-4 h-4" />

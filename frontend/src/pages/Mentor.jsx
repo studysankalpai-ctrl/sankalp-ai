@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   Sparkles,
   Send,
@@ -13,6 +14,7 @@ import {
   HelpCircle,
   Star,
   Settings,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   Layers,
@@ -25,7 +27,6 @@ import {
   X,
   Loader2,
   Zap,
-  FileText,
   Printer,
   Volume2,
   VolumeX,
@@ -43,7 +44,6 @@ import { LANGUAGES, ANSWER_STYLES, MARKS_OPTIONS } from '../lib/constants';
 import MarkdownRenderer from '../components/common/MarkdownRenderer';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/common/ConfirmDialog';
-import CheatSheetModal from '../components/exam/CheatSheetModal';
 import {
   playSpeech,
   pauseSpeech,
@@ -123,8 +123,9 @@ export default function Mentor() {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [savedSubjectsList, setSavedSubjectsList] = useState([]);
   const [copiedIndex, setCopiedIndex] = useState(null);
-  const [cheatSheetOpen, setCheatSheetOpen] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [analogyLoadingId, setAnalogyLoadingId] = useState(null);
+  const [controlsScrollState, setControlsScrollState] = useState({ left: false, right: false });
   const [speechState, setSpeechState] = useState({
     isPlaying: false,
     isPaused: false,
@@ -132,6 +133,7 @@ export default function Mentor() {
     rate: 1.0,
   });
   const messagesEndRef = useRef(null);
+  const controlsScrollRef = useRef(null);
   const messageRefs = useRef({});
   const pendingJumpRef = useRef(null);
   const pendingPromptMetaRef = useRef(null);
@@ -139,6 +141,55 @@ export default function Mentor() {
   const suppressAutoScrollRef = useRef(false);
   const prevMsgCountRef = useRef(0);
   const initialSubjectAppliedRef = useRef(false);
+
+  // Horizontal wheel scroll & overflow arrows for the Mentor top controls bar
+  useEffect(() => {
+    const el = controlsScrollRef.current;
+    if (!el) return undefined;
+
+    const updateScrollEdges = () => {
+      const hasLeft = el.scrollLeft > 4;
+      const hasRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setControlsScrollState((prev) =>
+        prev.left === hasLeft && prev.right === hasRight
+          ? prev
+          : { left: hasLeft, right: hasRight }
+      );
+    };
+
+    const handleWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && Math.abs(e.deltaY) > 0) {
+        e.preventDefault();
+        let delta = e.deltaY;
+        if (e.deltaMode === 1) delta *= 16;
+        else if (e.deltaMode === 2) delta *= el.clientWidth;
+        el.scrollLeft += delta;
+      }
+    };
+
+    updateScrollEdges();
+    el.addEventListener('scroll', updateScrollEdges, { passive: true });
+    el.addEventListener('wheel', handleWheel, { passive: false });
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(updateScrollEdges)
+        : null;
+    if (ro) {
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+    window.addEventListener('resize', updateScrollEdges);
+
+    return () => {
+      el.removeEventListener('scroll', updateScrollEdges);
+      el.removeEventListener('wheel', handleWheel);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateScrollEdges);
+    };
+  }, [selectedSubject, subjects.length, books.length, isAiConnected, messages.length, contextPanelOpen]);
 
   // Register Expressive Speech Listener (cleans up automatically on unmount)
   useEffect(() => {
@@ -949,11 +1000,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             key={chip.key}
             type="button"
             onClick={() => setHistoryTypeFilter(chip.key)}
-            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
-              historyTypeFilter === chip.key
+            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-colors cursor-pointer ${historyTypeFilter === chip.key
                 ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
-            }`}
+                : 'bg-gray-100 dark:bg-neutral-900 text-gray-600 dark:text-gray-300 border border-transparent dark:border-neutral-800 hover:bg-gray-200 dark:hover:bg-neutral-800'
+              }`}
           >
             {chip.label}
           </button>
@@ -982,7 +1032,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             onJump(promptItem);
           }
         }}
-        className="w-full text-left p-2.5 sm:p-3 rounded-2xl bg-gray-50/90 dark:bg-gray-800/50 border border-gray-200/80 dark:border-gray-800 hover:border-indigo-400 dark:hover:border-indigo-600 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/30 transition-all group cursor-pointer"
+        className="w-full text-left p-2.5 sm:p-3 rounded-2xl bg-gray-50/90 dark:bg-[#0e0e11] border border-gray-200/80 dark:border-neutral-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/25 transition-all group cursor-pointer"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
@@ -1082,7 +1132,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               : 'No questions asked in this subject yet'}
           </p>
           <p className="mt-1 text-[11px] text-gray-400">
-            Ask a question or click Explain Unit — it will appear cleanly here for 1-click jump.
+            Ask a question or click Explain Unit  it will appear cleanly here for 1-click jump.
           </p>
         </div>
       );
@@ -1121,10 +1171,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           const allPrompts = item.prompts || [];
           const matchingPrompts = query
             ? [...allPrompts]
-                .reverse()
-                .filter((p) =>
-                  (p.searchText || p.displayTitle || p.question || '').toLowerCase().includes(query)
-                )
+              .reverse()
+              .filter((p) =>
+                (p.searchText || p.displayTitle || p.question || '').toLowerCase().includes(query)
+              )
             : [...allPrompts].reverse();
           const isExpanded =
             expandedHistorySubjectId === item.subject_id || (Boolean(query) && matchingPrompts.length > 0);
@@ -1132,11 +1182,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           return (
             <div
               key={item.subject_id}
-              className={`rounded-2xl border transition-all overflow-hidden ${
-                isCurrent
-                  ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800'
-                  : 'bg-gray-50/70 dark:bg-gray-800/40 border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700'
-              }`}
+              className={`rounded-2xl border transition-all overflow-hidden ${isCurrent
+                  ? 'bg-indigo-50/70 dark:bg-indigo-950/35 border-indigo-200 dark:border-indigo-500/40'
+                  : 'bg-gray-50/70 dark:bg-[#0e0e11] border-gray-200 dark:border-neutral-800 hover:border-gray-300 dark:hover:border-neutral-700'
+                }`}
             >
               <div
                 onClick={() => handleSelectSubjectFromHistory(item.subject_id, item)}
@@ -1147,11 +1196,11 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                     <span className="font-bold text-xs text-gray-900 dark:text-gray-100 truncate">
                       {item.subject_name}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-gray-200 dark:bg-neutral-800 text-gray-700 dark:text-gray-300 shrink-0">
                       {item.subject_code}
                     </span>
                     {isCurrent && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-indigo-600 text-white shrink-0">
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-600 text-white shrink-0">
                         Active
                       </span>
                     )}
@@ -1175,7 +1224,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                           prev === item.subject_id ? null : item.subject_id
                         );
                       }}
-                      className="px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:border-indigo-400 transition-colors flex items-center gap-0.5 cursor-pointer"
+                      className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-200 hover:border-indigo-400 transition-colors flex items-center gap-0.5 cursor-pointer"
                       title="Show questions in this chat to jump directly"
                     >
                       <span>{allPrompts.length} Qs</span>
@@ -1190,7 +1239,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       e.stopPropagation();
                       handleSelectSubjectFromHistory(item.subject_id, item);
                     }}
-                    className="p-1.5 rounded-lg text-indigo-600 dark:text-indigo-400 hover:bg-white dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-full text-indigo-600 dark:text-indigo-400 hover:bg-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                     title="Jump to this subject chat"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1198,7 +1247,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                   <button
                     type="button"
                     onClick={(e) => handleDeleteFromHistory(item.subject_id, item.subject_name, e)}
-                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-white dark:hover:bg-gray-800 transition-colors cursor-pointer"
+                    className="p-1.5 rounded-full text-gray-400 hover:text-red-500 hover:bg-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                     title="Delete this subject's chat"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1207,7 +1256,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
 
               {isExpanded && matchingPrompts.length > 0 && (
-                <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-gray-700/60 space-y-2 bg-white/60 dark:bg-black/20">
+                <div className="px-3 pb-3 pt-2 border-t border-gray-200/70 dark:border-neutral-800 space-y-2 bg-white/60 dark:bg-black/30">
                   {matchingPrompts.map((p) =>
                     renderPromptJumpCard(p, (chosen) =>
                       handleSelectSubjectFromHistory(item.subject_id, item, chosen)
@@ -1224,11 +1273,238 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
   return (
     <div className="flex flex-col h-full w-full max-w-full bg-[#F7F8FC] dark:bg-black overflow-hidden">
-      {/* Learning Controls Bar (Horizontally scrollable on mobile so controls never eat up screen height) */}
-      <div className="bg-white dark:bg-[#0a0a0a] border-b border-gray-200 dark:border-gray-800 px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 shrink-0 shadow-2xs overflow-x-auto no-scrollbar w-full max-w-full">
-        <div className="flex items-center gap-2 text-xs shrink-0">
+      {/* Ultra-Minimal Single-Row Mobile App Bar (md:hidden) */}
+      <div className="md:hidden bg-white/95 dark:bg-[#07080d]/95 border-b border-gray-200/80 dark:border-neutral-800/90 shrink-0 w-full">
+        <div className="flex items-center justify-between gap-1.5 px-2 py-1.5">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <Link
+              to="/dashboard"
+              className="w-7 h-7 rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-900 flex items-center justify-center shrink-0"
+              title="Back to Home"
+              aria-label="Back to Home"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Link>
+            <div className="w-7 h-7 rounded-full overflow-hidden bg-[#0b0d12] border border-indigo-500/35 shrink-0">
+              <img src="/mascot/owl-avatar.jpg" alt="SANKALP AI" className="w-full h-full object-cover" />
+            </div>
+            <select
+              value={selectedSubject?._id || ''}
+              onChange={(e) => {
+                const s = subjects.find((x) => x._id === e.target.value);
+                if (s) setSelectedSubject(s);
+              }}
+              className="min-w-0 flex-1 bg-transparent text-xs font-extrabold text-gray-950 dark:text-white focus:outline-none truncate pr-1"
+            >
+              {subjects.map((s) => (
+                <option key={s._id} value={s._id} className="dark:bg-neutral-950 text-gray-900 dark:text-gray-100">
+                  {s.code} - {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {!isAiConnected && (
+              <Link
+                to="/settings"
+                className="w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 text-amber-600 dark:text-amber-400 flex items-center justify-center animate-pulse"
+                title="Connect AI Key"
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+              </Link>
+            )}
+
+            {/* Toggle Expandable Marks & Study Options Strip */}
+            <button
+              type="button"
+              onClick={() => setMobileControlsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border transition-colors cursor-pointer ${
+                mobileControlsOpen
+                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  : 'bg-gray-100 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-200'
+              }`}
+              title="Toggle marks, language & book options"
+            >
+              <span>{marksFormat}M</span>
+              <ChevronDown className={`w-3 h-3 transition-transform ${mobileControlsOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (contextPanelOpen && rightPanelTab === 'syllabus') {
+                  setContextPanelOpen(false);
+                } else {
+                  setRightPanelTab('syllabus');
+                  setContextPanelOpen(true);
+                }
+              }}
+              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                contextPanelOpen && rightPanelTab === 'syllabus'
+                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+              title="Syllabus"
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (contextPanelOpen && rightPanelTab === 'history') {
+                  setContextPanelOpen(false);
+                } else {
+                  setRightPanelTab('history');
+                  setContextPanelOpen(true);
+                  refreshSavedSubjects();
+                }
+              }}
+              className={`relative w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                contextPanelOpen && rightPanelTab === 'history'
+                  ? 'bg-indigo-600 border-indigo-500 text-white'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+              title="History"
+            >
+              <Clock className="w-3.5 h-3.5" />
+              {userQCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-emerald-500 text-white text-[8px] font-black flex items-center justify-center">
+                  {userQCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Minimal Controls Strip (Closed by default for maximum chat height) */}
+        {mobileControlsOpen && (
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-2.5 pb-2 pt-1 border-t border-gray-100 dark:border-neutral-800/80 touch-pan-x">
+            <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-neutral-900 p-0.5 rounded-full border border-gray-200/80 dark:border-neutral-800 shrink-0">
+              {MARKS_OPTIONS.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMarksFormat(m)}
+                  className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-all cursor-pointer ${
+                    marksFormat === m
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-gray-600 dark:text-gray-400'
+                  }`}
+                >
+                  {m}M
+                </button>
+              ))}
+            </div>
+
+            {books.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLearnByBook(!learnByBook)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border shrink-0 cursor-pointer ${
+                  learnByBook
+                    ? 'bg-emerald-600 border-emerald-500 text-white'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>Book {learnByBook ? 'ON' : 'OFF'}</span>
+              </button>
+            )}
+
+            {selectedSubject?.units?.length > 0 && (
+              <select
+                value={selectedUnitNumber || ''}
+                onChange={(e) => {
+                  const val = e.target.value ? Number(e.target.value) : null;
+                  setSelectedUnitNumber(val);
+                }}
+                className="px-2 py-1 rounded-full bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/70 text-[10.5px] font-bold text-indigo-700 dark:text-indigo-300 focus:outline-none max-w-[105px] truncate shrink-0"
+              >
+                <option value="" className="dark:bg-neutral-950">All Units</option>
+                {selectedSubject.units.map((u) => (
+                  <option key={u.number} value={u.number} className="dark:bg-neutral-950">
+                    U{u.number}: {u.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="px-2 py-1 rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[10.5px] font-semibold text-gray-700 dark:text-gray-300 focus:outline-none shrink-0"
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.value} value={l.value} className="dark:bg-neutral-950">
+                  {l.label}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={answerStyle}
+              onChange={(e) => setAnswerStyle(e.target.value)}
+              className="px-2 py-1 rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[10.5px] font-semibold text-gray-700 dark:text-gray-300 focus:outline-none shrink-0"
+            >
+              {ANSWER_STYLES.map((s) => (
+                <option key={s.value} value={s.value} className="dark:bg-neutral-950">
+                  {s.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={handleExportChat}
+              disabled={userQCount === 0 || exportingPdf}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[10.5px] font-semibold text-gray-700 dark:text-gray-300 disabled:opacity-40 shrink-0 cursor-pointer"
+            >
+              <Download className="w-3 h-3 text-indigo-500" />
+              <span>PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfirmClearOpen(true)}
+              disabled={userQCount === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[10.5px] font-semibold text-red-500 disabled:opacity-40 shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Learning Controls Bar (Hidden on Mobile, Untouched on Desktop) */}
+      <div className="hidden md:block relative bg-white/95 dark:bg-[#070709]/95 md:backdrop-blur-md border-b border-gray-200/80 dark:border-neutral-800/90 shadow-2xs shrink-0 w-full max-w-full">
+        {controlsScrollState.left && (
+          <button
+            type="button"
+            onClick={() => controlsScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+            className="hidden sm:flex absolute left-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full items-center justify-center bg-white/95 dark:bg-neutral-900/95 border border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-gray-200 shadow-md hover:scale-105 transition-all cursor-pointer"
+            aria-label="Scroll controls left"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+        )}
+
+        <div
+          ref={controlsScrollRef}
+          className="overflow-x-auto no-scrollbar w-full touch-pan-x"
+        >
+          <div
+            className={`min-w-full w-max flex items-center justify-between gap-2 py-2 sm:py-2.5 ${
+              controlsScrollState.left || controlsScrollState.right
+                ? 'px-2.5 sm:px-10'
+                : 'px-2.5 sm:px-4'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
           {/* Subject Selector */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shrink-0">
+          <div className="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 shrink-0">
             <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
             <select
               value={selectedSubject?._id || ''}
@@ -1239,7 +1515,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               className="bg-transparent font-semibold text-gray-800 dark:text-gray-200 focus:outline-none cursor-pointer max-w-[150px] sm:max-w-[220px] truncate"
             >
               {subjects.map((s) => (
-                <option key={s._id} value={s._id} className="dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+                <option key={s._id} value={s._id} className="dark:bg-neutral-950 text-gray-900 dark:text-gray-100">
                   {s.code} - {s.name}
                 </option>
               ))}
@@ -1258,14 +1534,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                   if (u) toast.success(`Focused on Unit ${u.number}: ${u.name}`);
                 }
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 font-bold text-indigo-700 dark:text-indigo-300 focus:outline-none cursor-pointer max-w-[170px] truncate"
+              className="px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/80 font-bold text-indigo-700 dark:text-indigo-300 focus:outline-none cursor-pointer max-w-[170px] truncate"
               title="Unit Specific Mode: Focus AI mentor on a specific unit syllabus"
             >
-              <option value="" className="dark:bg-gray-900 text-gray-700 dark:text-gray-300">
-                📚 All Units
+              <option value="" className="dark:bg-neutral-950 text-gray-700 dark:text-gray-300">
+                All Units
               </option>
               {selectedSubject.units.map((u) => (
-                <option key={u.number} value={u.number} className="dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-semibold">
+                <option key={u.number} value={u.number} className="dark:bg-neutral-950 text-gray-900 dark:text-gray-100 font-semibold">
                   Unit {u.number}: {u.name}
                 </option>
               ))}
@@ -1276,10 +1552,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           <select
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
+            className="px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
           >
             {LANGUAGES.map((l) => (
-              <option key={l.value} value={l.value} className="dark:bg-gray-900">
+              <option key={l.value} value={l.value} className="dark:bg-neutral-950">
                 {l.label}
               </option>
             ))}
@@ -1289,26 +1565,25 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           <select
             value={answerStyle}
             onChange={(e) => setAnswerStyle(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
+            className="px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
           >
             {ANSWER_STYLES.map((s) => (
-              <option key={s.value} value={s.value} className="dark:bg-gray-900">
+              <option key={s.value} value={s.value} className="dark:bg-neutral-950">
                 {s.label}
               </option>
             ))}
           </select>
 
           {/* Marks Format */}
-          <div className="flex items-center gap-1 bg-gray-50 dark:bg-gray-800 p-1 rounded-xl border border-gray-200 dark:border-gray-700">
+          <div className="flex items-center gap-0.5 bg-gray-100/80 dark:bg-neutral-900 p-1 rounded-xl md:rounded-full border border-gray-200 dark:border-neutral-800">
             {MARKS_OPTIONS.map((m) => (
               <button
                 key={m}
                 onClick={() => setMarksFormat(m)}
-                className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-all ${
-                  marksFormat === m
+                className={`px-2 md:px-2.5 py-0.5 rounded-lg md:rounded-full text-xs font-bold transition-all cursor-pointer ${marksFormat === m
                     ? 'bg-indigo-600 text-white shadow-2xs'
                     : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-200'
-                }`}
+                  }`}
               >
                 {m}M
               </button>
@@ -1320,16 +1595,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setLearnByBook(!learnByBook)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                  learnByBook
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl md:rounded-full text-xs font-bold transition-all cursor-pointer ${learnByBook
                     ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                }`}
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/80 hover:bg-emerald-100 dark:hover:bg-emerald-950/60'
+                  }`}
                 title="Learn by Book: Answers precisely and directly from prescribed university textbooks with clear analogies"
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>Learn by Book</span>
-                <span className={`text-[10px] px-1 py-0.2 rounded-md ${learnByBook ? 'bg-white/20' : 'bg-emerald-100 dark:bg-emerald-900/60'}`}>
+                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${learnByBook ? 'bg-white/20' : 'bg-emerald-100 dark:bg-emerald-900/60'}`}>
                   {learnByBook ? 'ON' : 'OFF'}
                 </span>
               </button>
@@ -1338,10 +1612,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 <select
                   value={selectedBookId}
                   onChange={(e) => setSelectedBookId(e.target.value)}
-                  className="px-2 py-1.5 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-800 dark:text-gray-200 focus:outline-none max-w-[140px] truncate"
+                  className="px-2.5 py-1.5 rounded-xl md:rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs font-semibold text-gray-800 dark:text-gray-200 focus:outline-none max-w-[140px] truncate"
                 >
                   {books.map((b) => (
-                    <option key={b._id} value={b._id} className="dark:bg-gray-900">
+                    <option key={b._id} value={b._id} className="dark:bg-neutral-950">
                       {b.title}
                     </option>
                   ))}
@@ -1351,57 +1625,46 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           ) : (
             <Link
               to="/library"
-              className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-[11px] font-medium text-gray-500 hover:text-indigo-600 transition-colors"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-neutral-900 border border-transparent dark:border-neutral-800 text-[11px] font-medium text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
               title="Upload textbooks in Admin to enable Learn by Book"
             >
               <BookOpen className="w-3 h-3" />
-              <span>No Books Uploaded</span>
+              <span>No Books</span>
             </Link>
           )}
         </div>
 
-        {/* Right Actions: 1-Page Cheat Sheet, IndexedDB Indicator, History, Export, Clear & Syllabus Panel */}
+        {/* Right Actions: IndexedDB Indicator, History, Export, Clear & Syllabus Panel */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* 1-Page Printable Exam Cheat Sheet Button */}
-          <button
-            onClick={() => setCheatSheetOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black text-xs font-bold shadow-xs transition-all hover:scale-102 shrink-0 cursor-pointer"
-            title="Generate & print 1-page A4 exam revision cheat sheet covering all 5 units"
-          >
-            <FileText className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">1-Page Cheat Sheet</span>
-            <span className="sm:hidden">Cheat Sheet</span>
-          </button>
-
           {/* IndexedDB Status Pill */}
           <button
             onClick={() => handleOpenHistoryModal('current')}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors cursor-pointer"
             title="Chats are saved separately in browser IndexedDB per subject. Click to jump to any saved Q&A."
           >
             <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span className="hidden md:inline">IndexedDB</span>
+            <span className="hidden md:inline">Saved</span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-              {userQCount} Q&A
+              {userQCount}
             </span>
           </button>
 
           {/* Subject History List Modal Button */}
           <button
             onClick={() => handleOpenHistoryModal('subjects')}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1.5 cursor-pointer"
             title="View saved chats across all subjects and jump to any session"
           >
             <History className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="hidden sm:inline">All Subjects</span>
+            <span className="hidden xl:inline">All Subjects</span>
           </button>
 
           {/* Export Transcript as PDF */}
           <button
             onClick={handleExportChat}
             disabled={userQCount === 0 || exportingPdf}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
             title="Download this subject's chat transcript as an official PDF document"
           >
             {exportingPdf ? (
@@ -1409,28 +1672,28 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             ) : (
               <Download className="w-3.5 h-3.5 text-indigo-500" />
             )}
-            <span className="hidden sm:inline">{exportingPdf ? 'Exporting...' : 'Export PDF'}</span>
+            <span className="hidden xl:inline">{exportingPdf ? 'Exporting...' : 'Export PDF'}</span>
           </button>
 
           {/* Clear Subject Chat */}
           <button
             onClick={() => setConfirmClearOpen(true)}
             disabled={userQCount === 0}
-            className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-500 hover:text-red-600 hover:border-red-300 dark:hover:border-red-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
+            className="p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs font-medium text-gray-500 hover:text-red-600 hover:border-red-300 dark:hover:border-red-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
             title="Clear chat history for this subject"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Clear</span>
+            <span className="hidden xl:inline">Clear</span>
           </button>
 
           {/* Connect API Key Alert */}
           {!isAiConnected && (
             <Link
               to="/settings"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900 animate-pulse"
+              className="inline-flex items-center gap-1 px-2.5 md:px-3 py-1 rounded-xl md:rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900 animate-pulse"
             >
               <AlertCircle className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Connect API Key</span>
+              <span className="hidden sm:inline">Connect Key</span>
             </Link>
           )}
 
@@ -1445,22 +1708,20 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 refreshSavedSubjects();
               }
             }}
-            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
-              contextPanelOpen && rightPanelTab === 'history'
+            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full transition-colors cursor-pointer ${contextPanelOpen && rightPanelTab === 'history'
                 ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-            }`}
+                : 'bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800'
+              }`}
             title="Open Chat History tab to jump directly to any asked question"
           >
             <Clock className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">History</span>
             {userQCount > 0 && (
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                  contextPanelOpen && rightPanelTab === 'history'
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${contextPanelOpen && rightPanelTab === 'history'
                     ? 'bg-white/20 text-white'
                     : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300'
-                }`}
+                  }`}
               >
                 {userQCount}
               </span>
@@ -1477,17 +1738,29 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 setContextPanelOpen(true);
               }
             }}
-            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl transition-colors cursor-pointer ${
-              contextPanelOpen && rightPanelTab === 'syllabus'
+            className={`flex items-center gap-1 text-xs font-semibold p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full transition-colors cursor-pointer ${contextPanelOpen && rightPanelTab === 'syllabus'
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
-                : 'bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-            }`}
+                : 'bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800'
+              }`}
             title="Toggle Subject Units & High-Yield Topics"
           >
             <Layers className="w-3.5 h-3.5 text-indigo-500" />
             <span className="hidden sm:inline">Syllabus</span>
           </button>
         </div>
+          </div>
+        </div>
+
+        {controlsScrollState.right && (
+          <button
+            type="button"
+            onClick={() => controlsScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+            className="hidden sm:flex absolute right-1.5 top-1/2 -translate-y-1/2 z-20 w-7 h-7 rounded-full items-center justify-center bg-white/95 dark:bg-neutral-900/95 border border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-gray-200 shadow-md hover:scale-105 transition-all cursor-pointer"
+            aria-label="Scroll controls right"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* Main Chat & Context Panel Area */}
@@ -1502,22 +1775,22 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 sm:p-6 w-full">
-              <div className="max-w-4xl mx-auto w-full space-y-3 sm:space-y-6">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 md:p-6 w-full">
+              <div className="max-w-4xl mx-auto w-full space-y-2.5 md:space-y-6">
                 {/* Unit-Specific Masterclass Focus Banner */}
                 {activeUnit && (
-                  <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-indigo-50/90 via-blue-50/80 to-purple-50/70 dark:from-indigo-950/60 dark:via-blue-950/40 dark:to-purple-950/40 border border-indigo-200 dark:border-indigo-800/80 shadow-2xs mb-3 sm:mb-4">
+                  <div className="p-3.5 sm:p-5 rounded-2xl md:rounded-3xl bg-gradient-to-r from-indigo-50/90 via-blue-50/70 to-purple-50/60 dark:from-indigo-950/40 dark:via-[#0d0f17] dark:to-purple-950/30 border border-indigo-200 dark:border-indigo-500/25 shadow-2xs mb-3 sm:mb-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-2.5 sm:gap-3">
-                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-black text-xs sm:text-sm shrink-0 shadow-2xs mt-0.5">
+                      <div className="flex items-start gap-3">
+                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl md:rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xs sm:text-sm shrink-0 shadow-xs mt-0.5">
                           U{activeUnit.number}
                         </div>
                         <div>
                           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                            <h4 className="font-bold text-gray-900 dark:text-gray-100 text-xs sm:text-sm">
+                            <h4 className="md:font-display font-bold text-gray-900 dark:text-gray-100 text-xs sm:text-sm">
                               Unit {activeUnit.number}: {activeUnit.name}
                             </h4>
-                            <span className="text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/80 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-200 dark:border-indigo-700">
+                            <span className="text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 font-bold border border-indigo-200 dark:border-indigo-700/70">
                               {(activeUnit.topics || []).length || 1} Topics
                             </span>
                           </div>
@@ -1531,7 +1804,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                         <button
                           onClick={() => handleExplainFullUnit(activeUnit)}
                           disabled={loading}
-                          className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors disabled:opacity-50"
+                          className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl md:rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                           title="Prompt AI to explain the complete unit from start to finish with all syllabus topics"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
@@ -1539,14 +1812,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                         </button>
                         <button
                           onClick={() => handleInsertUnitPrompt(activeUnit)}
-                          className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-xs hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                          className="px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl md:rounded-full bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-200 font-semibold text-xs hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                           title="Load complete syllabus prompt into message box"
                         >
                           Load Prompt
                         </button>
                         <button
                           onClick={() => setSelectedUnitNumber(null)}
-                          className="p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-gray-800 transition-colors"
+                          className="p-1.5 sm:p-2 rounded-xl md:rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-white dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                           title="Close unit focus"
                         >
                           <X className="w-4 h-4" />
@@ -1563,33 +1836,49 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                     highlightedRange?.userId === anchorId ||
                     highlightedRange?.replyId === anchorId;
                   return (
-                    <div
+                    <motion.div
                       key={anchorId}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                       ref={(el) => {
                         if (el) messageRefs.current[anchorId] = el;
                       }}
                       data-msg-id={anchorId}
-                      className={`scroll-mt-3 flex gap-2 sm:gap-3 w-full transition-all duration-300 ${
-                        isUser ? 'justify-end' : 'justify-start'
-                      }`}
+                      className={`scroll-mt-3 flex gap-2.5 sm:gap-3.5 w-full transition-all duration-300 ${isUser ? 'justify-end' : 'justify-start'
+                        }`}
                     >
                       {!isUser && (
-                        <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center shrink-0 shadow-2xs mt-0.5 bg-transparent">
-                          <img src="/Logo.png" alt="SANKALP AI" className="w-full h-full object-contain" />
+                        <div className="hidden md:flex w-9 h-9 rounded-full overflow-hidden items-center justify-center shrink-0 mt-0.5 bg-[#0b0d12] border border-indigo-500/30 shadow-2xs">
+                          <img src="/mascot/owl-avatar.jpg" alt="SANKALP AI" className="w-full h-full object-cover" />
                         </div>
                       )}
 
                       <div
-                        className={`min-w-0 rounded-2xl p-3 sm:p-5 shadow-xs transition-all overflow-hidden break-words ${
-                          isUser
-                            ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 rounded-br-xs max-w-[85%] sm:max-w-[75%]'
-                            : 'flex-1 bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 text-gray-900 dark:text-gray-100 rounded-bl-xs'
-                        } ${
-                          isJumped
+                        className={`min-w-0 rounded-2xl md:rounded-3xl p-3 sm:p-5 md:px-6 md:py-5 transition-all overflow-hidden break-words ${isUser
+                            ? 'bg-gray-950 dark:bg-neutral-100 text-white dark:text-neutral-950 rounded-br-sm md:rounded-br-md max-w-[88%] sm:max-w-[75%] shadow-sm'
+                            : 'flex-1 bg-white dark:bg-[#090b10] border border-gray-200/90 dark:border-neutral-800/90 text-gray-900 dark:text-gray-100 rounded-bl-sm md:rounded-bl-md shadow-2xs dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+                          } ${isJumped
                             ? 'ring-2 ring-indigo-500 ring-offset-2 ring-offset-[#F7F8FC] dark:ring-offset-black shadow-lg'
                             : ''
-                        }`}
+                          }`}
                       >
+                        {/* Mobile App Assistant Card Header (Full-Width Markdown without side gutter) */}
+                        {!isUser && (
+                          <div className="flex md:hidden items-center justify-between gap-2 pb-2 mb-2.5 border-b border-gray-100 dark:border-neutral-800/80">
+                            <div className="flex items-center gap-2">
+                              <div className="w-6 h-6 rounded-full overflow-hidden bg-[#0b0d12] border border-indigo-500/30 shrink-0">
+                                <img src="/mascot/owl-avatar.jpg" alt="SANKALP AI" className="w-full h-full object-cover" />
+                              </div>
+                              <span className="text-[11px] font-extrabold text-gray-950 dark:text-white tracking-tight">
+                                SANKALP AI
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono text-gray-400 dark:text-neutral-500">
+                              {msg.marksFormat ? `${msg.marksFormat}M` : 'Exam Guide'}
+                            </span>
+                          </div>
+                        )}
                         {/* Meta header for user message */}
                         {isUser && msg.marksFormat && (
                           <div className="flex items-center gap-2 mb-1 text-[10px] sm:text-[11px] text-neutral-300 dark:text-neutral-600">
@@ -1703,15 +1992,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
                         {/* Actions for Assistant Messages */}
                         {!isUser && index !== 0 && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-2 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-400">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-gray-100 dark:border-neutral-800/80 text-xs text-gray-400">
                             <div className="flex items-center gap-2">
                               <span className="text-[10px] text-gray-400">
                                 {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                               </span>
                               {msg.isCached && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-850 shadow-2xs">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/70">
                                   <Zap className="w-2.5 h-2.5 text-amber-500 fill-amber-500" />
-                                  <span>Cached (0 Groq Tokens)</span>
+                                  <span>Cached (0 Tokens)</span>
                                 </span>
                               )}
                             </div>
@@ -1721,22 +2010,21 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                                 type="button"
                                 onClick={() => handleToggleAnalogy(msg, index)}
                                 disabled={analogyLoadingId === msg.id}
-                                className={`px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 text-[11px] transition-all shadow-2xs cursor-pointer ${
-                                  msg.showAnalogy
+                                className={`px-2.5 md:px-3 py-1 rounded-xl md:rounded-full font-bold flex items-center gap-1.5 text-[11px] transition-all cursor-pointer ${msg.showAnalogy
                                     ? 'bg-amber-500 text-white shadow-amber-500/20'
-                                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/50'
-                                }`}
-                                title="Explain this topic with a fun, memorable Indian real-life analogy (shaadi, chai, train, kitchen, etc.)"
+                                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/80 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                  }`}
+                                title="Explain this topic with a relatable daily-life analogy"
                               >
                                 {analogyLoadingId === msg.id ? (
                                   <>
                                     <Loader2 className="w-3 h-3 animate-spin text-amber-600" />
-                                    <span>Thinking Analogy...</span>
+                                    <span>Thinking...</span>
                                   </>
                                 ) : (
                                   <>
                                     <Lightbulb className={`w-3.5 h-3.5 ${msg.showAnalogy ? 'fill-white' : 'text-amber-500 fill-amber-500'}`} />
-                                    <span>{msg.showAnalogy ? 'Hide Analogy' : '💡 Desi Example'}</span>
+                                    <span>{msg.showAnalogy ? 'Hide Analogy' : 'Real-Life Example'}</span>
                                   </>
                                 )}
                               </button>
@@ -1745,12 +2033,11 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                               <button
                                 type="button"
                                 onClick={() => handleToggleSpeech(msg)}
-                                className={`px-2.5 py-1 rounded-xl font-bold flex items-center gap-1 text-[11px] transition-all shadow-2xs cursor-pointer ${
-                                  speechState.activeMessageId === msg.id
+                                className={`px-2.5 md:px-3 py-1 rounded-xl md:rounded-full font-bold flex items-center gap-1.5 text-[11px] transition-all cursor-pointer ${speechState.activeMessageId === msg.id
                                     ? 'bg-indigo-600 text-white shadow-indigo-500/20'
-                                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                }`}
-                                title="Listen to this explanation with natural human lecture voice"
+                                    : 'bg-gray-100 dark:bg-neutral-900 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-neutral-800 hover:bg-gray-200 dark:hover:bg-neutral-800'
+                                  }`}
+                                title="Listen to this explanation"
                               >
                                 {speechState.activeMessageId === msg.id && speechState.isPlaying ? (
                                   <>
@@ -1765,7 +2052,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                                 ) : (
                                   <>
                                     <Volume2 className="w-3.5 h-3.5 text-indigo-500" />
-                                    <span>🔊 Suno</span>
+                                    <span>Listen</span>
                                   </>
                                 )}
                               </button>
@@ -1774,17 +2061,17 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                                 <button
                                   type="button"
                                   onClick={() => executePrompt(msg.cachedPrompt, { forceFresh: true })}
-                                  className="px-2 py-1 rounded-lg text-gray-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
-                                  title="Bypass local cache and regenerate a fresh answer directly from Groq AI"
+                                  className="px-2.5 py-1 rounded-full text-gray-500 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+                                  title="Bypass local cache and regenerate a fresh answer"
                                 >
                                   <RotateCcw className="w-3 h-3 text-amber-500" />
-                                  <span>Fresh AI</span>
+                                  <span>Fresh</span>
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleCopy(msg.content, index)}
-                                className="p-1 hover:text-indigo-600 dark:hover:text-indigo-400 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
                                 title="Copy Answer"
                               >
                                 {copiedIndex === index ? (
@@ -1797,7 +2084,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                               <button
                                 type="button"
                                 onClick={() => handleSaveToBookmarks(msg.content)}
-                                className="p-1 hover:text-indigo-600 dark:hover:text-indigo-400 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                                className="px-2 py-1 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
                                 title="Save to Bookmarks"
                               >
                                 <Bookmark className="w-3.5 h-3.5" />
@@ -1809,20 +2096,23 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       </div>
 
                       {isUser && (
-                        <div className="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0 mt-1">
+                        <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl md:rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800/50 flex items-center justify-center shrink-0 mt-1">
                           <User className="w-4 h-4" />
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   );
                 })}
 
                 {loading && (
-                  <div className="flex gap-2 sm:gap-3 w-full justify-start items-center text-indigo-600 dark:text-indigo-400 text-xs font-semibold py-2">
-                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl overflow-hidden flex items-center justify-center shrink-0 animate-pulse">
-                      <img src="/Logo.png" alt="SANKALP AI" className="w-full h-full object-contain" />
+                  <div className="flex gap-3 w-full justify-start items-center py-2">
+                    <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl md:rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-[#0b0d12] border border-indigo-500/35 shadow-2xs animate-pulse">
+                      <img src="/mascot/owl-thinking.jpg" alt="SANKALP AI thinking" className="w-full h-full object-cover" />
                     </div>
-                    <span>SANKALP AI is formulating your university exam answer...</span>
+                    <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl md:rounded-full bg-white dark:bg-[#09090b] border border-gray-200 dark:border-neutral-800 text-indigo-600 dark:text-indigo-400 text-xs font-semibold shadow-2xs">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>Formulating structured exam answer...</span>
+                    </div>
                   </div>
                 )}
                 <div ref={messagesEndRef} />
@@ -1830,11 +2120,40 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             </div>
           )}
 
-          {/* Message Input Box (Flush cleanly above Mobile Bottom Nav) */}
-          <div className="p-2.5 sm:p-4 bg-white dark:bg-[#0a0a0a] border-t border-gray-200 dark:border-gray-800 shrink-0">
+          {/* Message Input Box (Native Floating App Pill on Mobile & Desktop) */}
+          <div className="p-2.5 sm:p-4 bg-white/90 dark:bg-[#07070a]/95 md:backdrop-blur-md border-t border-gray-200/80 dark:border-neutral-800/90 shrink-0">
+            {/* Quick-Tap Mobile Starter Pills on fresh chat */}
+            {messages.length <= 1 && !loading && (
+              <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-1 touch-pan-x">
+                {[
+                  {
+                    label: `✨ ${marksFormat}M Model Answer`,
+                    prompt: `Give a structured ${marksFormat}-mark university answer for the most important topic in ${selectedSubject?.name || 'this subject'} with clear headings and examples.`,
+                  },
+                  {
+                    label: '🎤 Top Viva Qs',
+                    prompt: `Ask and answer the top 5 expected oral viva questions for ${selectedSubject?.name || 'this subject'}.`,
+                  },
+                  {
+                    label: '⚡ Quick Revision Sheet',
+                    prompt: `Summarize the key definitions and exam formulas of ${selectedSubject?.name || 'this subject'} for fast last-minute revision.`,
+                  },
+                ].map((chip) => (
+                  <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => executePrompt(chip.prompt)}
+                    className="px-3 py-1.5 rounded-full bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Active Book Ribbon if Learn by Book Mode is On */}
             {learnByBook && (
-              <div className="max-w-4xl mx-auto px-3 py-1.5 sm:px-4 sm:py-2 mb-2 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 shadow-2xs">
+              <div className="max-w-4xl mx-auto px-3 py-1.5 sm:px-4 sm:py-2 mb-2 rounded-xl md:rounded-full bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-between text-xs text-emerald-950 dark:text-emerald-200 shadow-2xs">
                 <div className="flex items-center gap-2 truncate">
                   <BookOpen className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span className="truncate text-[11px] sm:text-xs">
@@ -1842,13 +2161,13 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                     {books.find((b) => b._id === selectedBookId)?.title || 'Prescribed University Textbook'}
                   </span>
                 </div>
-                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full shrink-0">
-                  Direct & Clear
+                <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/50 px-2.5 py-0.5 rounded-full shrink-0">
+                  Direct &amp; Clear
                 </span>
               </div>
             )}
 
-            <div className="max-w-4xl mx-auto flex items-end gap-1.5 sm:gap-2 bg-gray-50 dark:bg-gray-800/80 rounded-2xl p-1.5 sm:p-2 border border-gray-200 dark:border-gray-700 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
+            <div className="max-w-4xl mx-auto flex items-end gap-2 bg-gray-50 dark:bg-[#0e1017] rounded-[24px] md:rounded-3xl p-1.5 sm:p-2 md:px-3 md:py-2 border border-gray-200 dark:border-neutral-800 focus-within:border-indigo-500/80 focus-within:ring-2 focus-within:ring-indigo-500/15 shadow-xs transition-all">
               <textarea
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -1861,18 +2180,18 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 placeholder={
                   isAiConnected
                     ? `Ask anything for ${selectedSubject?.code || 'Subject'}...`
-                    : 'Connect your API key in Settings to activate SANKALP AI...'
+                    : 'Connect API key in Settings to chat...'
                 }
                 rows={inputValue.includes('\n') ? 3 : 1}
-                className="flex-1 bg-transparent border-none text-xs sm:text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none resize-none py-1 sm:py-1.5 px-2 max-h-32"
+                className="flex-1 bg-transparent border-none text-xs sm:text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none resize-none py-2 px-2.5 max-h-32"
               />
 
               <button
                 onClick={handleSendMessage}
                 disabled={!inputValue.trim() || loading}
-                className="p-2 sm:p-2.5 rounded-xl bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors shadow-xs cursor-pointer"
+                className="p-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 md:bg-black md:hover:bg-neutral-800 text-white md:dark:bg-white md:dark:hover:bg-neutral-100 md:dark:text-black disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <Send className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -1886,18 +2205,17 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               onClick={() => setContextPanelOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed top-[calc(3.5rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#0a0a0a] border-l border-gray-200 dark:border-gray-800 overflow-hidden shadow-2xl lg:shadow-none">
-              {/* Pinned Right Panel Tab Switcher: Syllabus vs History Direct Jump */}
-              <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 shrink-0 bg-gray-50/70 dark:bg-gray-900/40">
-                <div className="flex-1 grid grid-cols-2 p-1 rounded-xl bg-gray-200/70 dark:bg-gray-800 border border-gray-200/80 dark:border-gray-700/80 text-[11px] font-bold">
+            <aside className="fixed top-[env(safe-area-inset-top,0px)] md:top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#070709] border-l border-gray-200/80 dark:border-neutral-800/90 overflow-hidden shadow-2xl lg:shadow-none">
+              {/* Pinned Right Panel Tab Switcher */}
+              <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-neutral-800/80 flex items-center justify-between gap-2 shrink-0 bg-gray-50/70 dark:bg-[#0a0a0d]">
+                <div className="flex-1 grid grid-cols-2 p-1 rounded-xl md:rounded-full bg-gray-200/70 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => setRightPanelTab('syllabus')}
-                    className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      rightPanelTab === 'syllabus'
-                        ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    className={`py-1.5 px-2 rounded-lg md:rounded-full flex items-center justify-center gap-1 transition-all cursor-pointer ${rightPanelTab === 'syllabus'
+                        ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                         : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                    }`}
+                      }`}
                   >
                     <Layers className="w-3.5 h-3.5 shrink-0" />
                     <span>Syllabus</span>
@@ -1908,11 +2226,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       setRightPanelTab('history');
                       refreshSavedSubjects();
                     }}
-                    className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      rightPanelTab === 'history'
-                        ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                    className={`py-1.5 px-2 rounded-lg md:rounded-full flex items-center justify-center gap-1 transition-all cursor-pointer ${rightPanelTab === 'history'
+                        ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                         : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
-                    }`}
+                      }`}
                   >
                     <Clock className="w-3.5 h-3.5 shrink-0" />
                     <span>History</span>
@@ -1936,120 +2253,119 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
               {rightPanelTab === 'syllabus' ? (
                 <div className="flex-1 overflow-y-auto p-4 space-y-6">
-              <div>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-indigo-500" /> Subject Units
-                </h3>
-                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded-md">
-                  {selectedSubject?.units?.length || 0} Units
-                </span>
-              </div>
-
-              {selectedSubject?.units?.length > 0 ? (
-                <div className="space-y-2.5">
-                  {selectedSubject.units.map((u) => {
-                    const topicsList = (u.topics && u.topics.length > 0)
-                      ? u.topics
-                      : (u.description ? [u.description] : []);
-                    const topicsSummary = topicsList.join(', ');
-                    const isFocused = selectedUnitNumber === u.number;
-
-                    return (
-                      <div
-                        key={u._id || u.number}
-                        className={`p-3 rounded-2xl border transition-all ${
-                          isFocused
-                            ? 'bg-indigo-50/80 dark:bg-indigo-950/50 border-indigo-500 dark:border-indigo-600 shadow-xs'
-                            : 'bg-gray-50 dark:bg-gray-800/60 border-gray-100 dark:border-gray-800 hover:border-indigo-300 dark:hover:border-indigo-700'
-                        }`}
-                      >
-                        <div
-                          onClick={() => handleInsertUnitPrompt(u)}
-                          className="cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="font-bold text-gray-900 dark:text-gray-100 text-xs">
-                              Unit {u.number}: {u.name}
-                            </p>
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold shrink-0">
-                              {topicsList.length} topics
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-relaxed">
-                            {topicsSummary || 'Core syllabus concepts and examination topics'}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 mt-2.5 pt-2 border-t border-gray-100 dark:border-gray-700/60">
-                          <button
-                            onClick={() => handleExplainFullUnit(u)}
-                            disabled={loading}
-                            className="flex-1 py-1 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] flex items-center justify-center gap-1 transition-colors shadow-2xs disabled:opacity-50"
-                            title="Prompt SANKALP AI to explain this complete unit from start to finish"
-                          >
-                            <Sparkles className="w-3 h-3" />
-                            Explain Unit
-                          </button>
-                          <button
-                            onClick={() => handleInsertUnitPrompt(u)}
-                            className="py-1 px-2 rounded-lg bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-semibold text-[10px] transition-colors"
-                            title="Load full unit syllabus into chat box"
-                          >
-                            Load Prompt
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-gray-400">No units defined for this subject.</p>
-              )}
-            </div>
-
-            {/* High Priority Topics */}
-            {subjectContext?.topics?.length > 0 && (
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-amber-500" /> High-Yield Topics
-                </h3>
-                <div className="space-y-1.5">
-                  {subjectContext.topics.slice(0, 5).map((t) => (
-                    <div
-                      key={t._id}
-                      onClick={() => {
-                        pendingPromptMetaRef.current = {
-                          promptType: 'topic',
-                          topicName: t.topic_name,
-                        };
-                        setInputValue(
-                          `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
-                        );
-                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                          setContextPanelOpen(false);
-                        }
-                      }}
-                      className="p-2 rounded-xl text-xs hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer flex items-center justify-between transition-colors"
-                    >
-                      <span className="font-medium text-gray-700 dark:text-gray-300 truncate max-w-[180px]">
-                        {t.topic_name}
-                      </span>
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold shrink-0">
-                        {t.historical_appearances}x
+                  <div>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-indigo-500" /> Subject Units
+                      </h3>
+                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-full">
+                        {selectedSubject?.units?.length || 0} Units
                       </span>
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
+
+                    {selectedSubject?.units?.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {selectedSubject.units.map((u) => {
+                          const topicsList = (u.topics && u.topics.length > 0)
+                            ? u.topics
+                            : (u.description ? [u.description] : []);
+                          const topicsSummary = topicsList.join(', ');
+                          const isFocused = selectedUnitNumber === u.number;
+
+                          return (
+                            <div
+                              key={u._id || u.number}
+                              className={`p-3.5 rounded-2xl border transition-all duration-200 ${isFocused
+                                  ? 'bg-indigo-50/80 dark:bg-indigo-950/35 border-indigo-500 dark:border-indigo-500/60 shadow-xs'
+                                  : 'bg-gray-50/80 dark:bg-[#0d0d11] border-gray-200/70 dark:border-neutral-800/90 hover:border-indigo-300 dark:hover:border-neutral-700 md:hover:-translate-y-0.5'
+                                }`}
+                            >
+                              <div
+                                onClick={() => handleInsertUnitPrompt(u)}
+                                className="cursor-pointer"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <p className="font-bold text-gray-900 dark:text-gray-100 text-xs">
+                                    Unit {u.number}: {u.name}
+                                  </p>
+                                  <span className="text-[10px] px-2 py-0.2 rounded-full bg-gray-200/80 dark:bg-neutral-800 text-gray-600 dark:text-gray-300 font-semibold shrink-0">
+                                    {topicsList.length}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-1 leading-relaxed">
+                                  {topicsSummary || 'Core syllabus concepts and examination topics'}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-gray-200/60 dark:border-neutral-800">
+                                <button
+                                  onClick={() => handleExplainFullUnit(u)}
+                                  disabled={loading}
+                                  className="flex-1 py-1.5 px-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] flex items-center justify-center gap-1 transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
+                                  title="Prompt SANKALP AI to explain this complete unit from start to finish"
+                                >
+                                  <Sparkles className="w-3 h-3" />
+                                  Explain Unit
+                                </button>
+                                <button
+                                  onClick={() => handleInsertUnitPrompt(u)}
+                                  className="py-1.5 px-2.5 rounded-full bg-gray-200/80 dark:bg-neutral-800 hover:bg-gray-300 dark:hover:bg-neutral-700 text-gray-700 dark:text-gray-200 font-semibold text-[10px] transition-colors cursor-pointer"
+                                  title="Load full unit syllabus into chat box"
+                                >
+                                  Load Prompt
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-400">No units defined for this subject.</p>
+                    )}
+                  </div>
+
+                  {/* High Priority Topics */}
+                  {subjectContext?.topics?.length > 0 && (
+                    <div>
+                      <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+                        <Star className="w-3.5 h-3.5 text-amber-500" /> High-Yield Topics
+                      </h3>
+                      <div className="space-y-1.5">
+                        {subjectContext.topics.slice(0, 5).map((t) => (
+                          <div
+                            key={t._id}
+                            onClick={() => {
+                              pendingPromptMetaRef.current = {
+                                promptType: 'topic',
+                                topicName: t.topic_name,
+                              };
+                              setInputValue(
+                                `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
+                              );
+                              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                                setContextPanelOpen(false);
+                              }
+                            }}
+                            className="p-2.5 rounded-xl text-xs hover:bg-gray-100 dark:hover:bg-neutral-900 cursor-pointer flex items-center justify-between transition-colors border border-transparent dark:hover:border-neutral-800"
+                          >
+                            <span className="font-medium text-gray-700 dark:text-gray-300 truncate max-w-[180px]">
+                              {t.topic_name}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 font-bold shrink-0">
+                              {t.historical_appearances}x
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
                   {/* History Tab Controls: Search + Scope Switcher */}
-                  <div className="p-3 border-b border-gray-100 dark:border-gray-800 space-y-2.5 shrink-0">
+                  <div className="p-3 border-b border-gray-100 dark:border-neutral-800/80 space-y-2.5 shrink-0">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="text"
                         value={historySearch}
@@ -2059,13 +2375,13 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                             ? 'Filter questions in this chat...'
                             : 'Search subjects or past questions...'
                         }
-                        className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
+                        className="w-full pl-8.5 pr-7 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
                       />
                       {historySearch && (
                         <button
                           type="button"
                           onClick={() => setHistorySearch('')}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                           aria-label="Clear search"
                         >
                           <X className="w-3 h-3" />
@@ -2073,15 +2389,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-[11px] font-bold">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl md:rounded-full bg-gray-100 dark:bg-neutral-900 border border-transparent dark:border-neutral-800 text-[11px] font-bold">
                       <button
                         type="button"
                         onClick={() => setHistoryScopeTab('current')}
-                        className={`py-1 px-2 rounded-lg transition-all cursor-pointer ${
-                          historyScopeTab === 'current'
-                            ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        className={`py-1 px-2 rounded-lg md:rounded-full transition-all cursor-pointer ${historyScopeTab === 'current'
+                            ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                             : 'text-gray-500 dark:text-gray-400'
-                        }`}
+                          }`}
                       >
                         This Chat ({userQCount})
                       </button>
@@ -2091,11 +2406,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                           setHistoryScopeTab('subjects');
                           refreshSavedSubjects();
                         }}
-                        className={`py-1 px-2 rounded-lg transition-all cursor-pointer ${
-                          historyScopeTab === 'subjects'
-                            ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                        className={`py-1 px-2 rounded-lg md:rounded-full transition-all cursor-pointer ${historyScopeTab === 'subjects'
+                            ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                             : 'text-gray-500 dark:text-gray-400'
-                        }`}
+                          }`}
                       >
                         All Subjects ({savedSubjectsList.length})
                       </button>
@@ -2130,14 +2444,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       {/* Modal: Mentor Chat History & Direct Jump */}
       {historyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white dark:bg-gray-900 rounded-3xl p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-gray-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
-            <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-gray-800 shrink-0">
+          <div className="w-full max-w-lg bg-white dark:bg-[#09090b] rounded-3xl p-5 sm:p-6 shadow-2xl border border-gray-200 dark:border-neutral-800 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-neutral-800 shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl md:rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                   <History className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">
+                  <h3 className="md:font-display text-base font-bold text-gray-900 dark:text-gray-100">
                     Mentor History &amp; Direct Jump
                   </h3>
                   <p className="text-xs text-gray-500">
@@ -2147,7 +2461,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
               <button
                 onClick={() => setHistoryModalOpen(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                className="p-1.5 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-neutral-900 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2166,7 +2480,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       ? 'Search questions asked in this subject...'
                       : 'Search across saved subjects and questions...'
                   }
-                  className="w-full pl-8 pr-8 py-2 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-8.5 pr-8 py-2 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:border-indigo-500"
                 />
                 {historySearch && (
                   <button
@@ -2180,26 +2494,24 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800 text-xs font-bold">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl md:rounded-full bg-gray-100 dark:bg-neutral-900 border border-transparent dark:border-neutral-800 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setHistoryModalTab('current')}
-                  className={`py-1.5 px-2.5 rounded-lg transition-all cursor-pointer ${
-                    historyModalTab === 'current'
-                      ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  className={`py-1.5 px-2.5 rounded-lg md:rounded-full transition-all cursor-pointer ${historyModalTab === 'current'
+                      ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                       : 'text-gray-500 dark:text-gray-400'
-                  }`}
+                    }`}
                 >
                   This Chat Q&amp;A ({userQCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setHistoryModalTab('subjects')}
-                  className={`py-1.5 px-2.5 rounded-lg transition-all cursor-pointer ${
-                    historyModalTab === 'subjects'
-                      ? 'bg-white dark:bg-gray-950 text-indigo-600 dark:text-indigo-400 shadow-2xs'
+                  className={`py-1.5 px-2.5 rounded-lg md:rounded-full transition-all cursor-pointer ${historyModalTab === 'subjects'
+                      ? 'bg-white dark:bg-neutral-800 text-indigo-600 dark:text-white shadow-2xs'
                       : 'text-gray-500 dark:text-gray-400'
-                  }`}
+                    }`}
                 >
                   All Subjects ({savedSubjectsList.length})
                 </button>
@@ -2213,10 +2525,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 : renderSavedSubjectsJumpList()}
             </div>
 
-            <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex justify-end shrink-0">
+            <div className="pt-3 border-t border-gray-100 dark:border-neutral-800 flex justify-end shrink-0">
               <button
                 onClick={() => setHistoryModalOpen(false)}
-                className="px-4 py-2 text-xs font-bold rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-950 hover:bg-black transition-colors"
+                className="px-5 py-2 text-xs font-bold rounded-full bg-gray-900 dark:bg-white text-white dark:text-gray-950 hover:bg-black transition-colors cursor-pointer"
               >
                 Close
               </button>
@@ -2225,43 +2537,40 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         </div>
       )}
 
-      {/* Offline AI Connect Modal: "Connect your AI With API" */}
+      {/* Offline AI Connect Modal */}
       {connectModalOpen && !isAiConnected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100 dark:border-gray-800 relative space-y-5 animate-in zoom-in-95 duration-200">
-            {/* Close Button */}
+          <div className="bg-white dark:bg-[#09090b] rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-gray-100 dark:border-neutral-800 relative space-y-5 animate-in zoom-in-95 duration-200">
             <button
               onClick={() => setConnectModalOpen(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer"
+              className="absolute top-4 right-4 p-2 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-neutral-900 transition-colors cursor-pointer"
               title="Close"
             >
               <X className="w-4 h-4" />
             </button>
 
-            {/* Glowing Icon Badge */}
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-amber-500 via-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 shrink-0">
-                <Sparkles className="w-6 h-6" />
+              <div className="w-12 h-12 rounded-2xl overflow-hidden bg-[#0b0d12] border border-indigo-500/35 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+                <img src="/mascot/owl-avatar.jpg" alt="SANKALP AI" className="w-full h-full object-cover" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping" />
                     AI Offline
                   </span>
                 </div>
-                <h3 className="text-base sm:text-lg font-bold text-gray-900 dark:text-gray-100 mt-0.5 leading-snug">
+                <h3 className="md:font-display text-base sm:text-lg font-bold text-gray-900 dark:text-gray-100 mt-0.5 leading-snug">
                   Connect your AI With API
                 </h3>
               </div>
             </div>
 
-            {/* Explanatory Text */}
             <div className="space-y-2.5 text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
               <p>
                 To unlock <strong>SANKALP AI Exam Mentor</strong>, solve PYQs, and get high-scoring 2M, 5M, and 10M university answers, connect your free API key.
               </p>
-              <div className="bg-gray-50 dark:bg-gray-800/60 p-3 rounded-2xl border border-gray-100 dark:border-gray-800 space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
+              <div className="bg-gray-50 dark:bg-[#0f0f12] p-3.5 rounded-2xl border border-gray-100 dark:border-neutral-800 space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                 <div className="flex items-center gap-2">
                   <span className="text-emerald-500 font-bold">✓</span>
                   <span>Free Groq API Key (ultra-fast 500+ tokens/sec)</span>
@@ -2277,14 +2586,13 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
             </div>
 
-            {/* Actions */}
             <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
               <button
                 onClick={() => {
                   setConnectModalOpen(false);
                   navigate('/settings');
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 transition-all cursor-pointer text-center"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl md:rounded-full text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 transition-all cursor-pointer text-center"
               >
                 <Settings className="w-4 h-4" />
                 <span>Go to Settings</span>
@@ -2292,7 +2600,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </button>
               <button
                 onClick={() => setConnectModalOpen(false)}
-                className="w-full sm:w-auto px-4 py-3 rounded-2xl text-xs font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 transition-colors cursor-pointer text-center"
+                className="w-full sm:w-auto px-5 py-3 rounded-2xl md:rounded-full text-xs font-semibold text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 transition-colors cursor-pointer text-center"
               >
                 Maybe Later
               </button>
@@ -2300,15 +2608,6 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           </div>
         </div>
       )}
-
-      {/* 1-Page Printable Exam Cheat Sheet Modal (A4 Print / PDF / Copy) */}
-      <CheatSheetModal
-        isOpen={cheatSheetOpen}
-        onClose={() => setCheatSheetOpen(false)}
-        subject={selectedSubject}
-        course={selectedCourse}
-        semester={selectedSemester}
-      />
     </div>
   );
 }

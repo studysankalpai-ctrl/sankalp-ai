@@ -152,35 +152,47 @@ export default function Predictions() {
       />
 
       {/* Official Required Disclaimer Banner */}
-      <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 flex items-start gap-3">
-        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-        <div className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-          <span className="font-bold">Exam Advisory:</span> These questions are AI-generated based on past 5-year paper trends and syllabus frequency. Use them as high-priority exam preparation.
-        </div>
+      <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 flex items-center gap-2.5">
+        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+        <p className="text-[11px] sm:text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+          <span className="font-bold">Exam Advisory:</span> Questions are synthesized from 5-year paper trends and syllabus frequency for focused revision.
+        </p>
       </div>
 
-      {/* 5-Year Cross-Paper Master Preparation Paper Card (Clean Black & White) */}
+      {/* 5-Year Cross-Paper Master Preparation Paper Card */}
       {selectedSubject && (
-        <div className="relative overflow-hidden p-5 sm:p-8 rounded-3xl bg-gray-950 dark:bg-black text-white border border-gray-800 dark:border-gray-800 shadow-2xl">
-          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 sm:gap-6">
-            <div className="space-y-2 max-w-2xl w-full">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-gray-200 text-xs font-semibold border border-white/15 backdrop-blur-xs">
-                <FileCheck2 className="w-3.5 h-3.5 text-white" />
+        <div className="relative overflow-hidden p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-gray-950 dark:bg-[#0b0d12] text-white border border-gray-800/90 dark:border-neutral-800 shadow-lg">
+          <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sm:gap-6">
+            <div className="space-y-1.5 max-w-2xl w-full">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-gray-200 text-[11px] font-semibold border border-white/15">
+                <FileCheck2 className="w-3.5 h-3.5 text-emerald-400" />
                 <span>5-Year Multi-Paper Analysis</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Final Paper  {selectedSubject.name}
+              <h2 className="md:font-display text-lg sm:text-2xl font-extrabold text-white tracking-tight">
+                Final Paper &bull; {selectedSubject.name}
               </h2>
-              <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
-                Our AI analyzes all 5 years of past question papers together, extracts the questions asked continuously, and compiles an authentic university examination paper with model solutions.
+              <p className="text-xs text-gray-300 leading-relaxed">
+                Analyzes 5 years of past papers together, extracts recurring university questions, and compiles a full exam paper with model solutions.
               </p>
+              {!isAiConnected && (
+                <p className="text-[11px] text-amber-300/90 flex items-center gap-1.5 pt-0.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    API key required to generate a fresh paper.{' '}
+                    <Link to="/settings" className="underline font-semibold text-white hover:text-amber-200">
+                      Connect in Settings
+                    </Link>
+                  </span>
+                </p>
+              )}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 shrink-0 w-full md:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full md:w-auto">
               {masterPaper && (
                 <button
+                  type="button"
                   onClick={() => setMasterPaperModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all hover:scale-[1.02] w-full sm:w-auto text-center"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-colors w-full sm:w-auto cursor-pointer"
                 >
                   <Eye className="w-4 h-4 text-white shrink-0" />
                   <span>View Existing Paper</span>
@@ -188,9 +200,10 @@ export default function Predictions() {
               )}
 
               <button
+                type="button"
                 onClick={handleGenerateMasterFinalPaper}
                 disabled={generatingFinalPaper || !isAiConnected}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl text-xs font-bold bg-white hover:bg-gray-100 text-gray-950 shadow-lg transition-all hover:scale-[1.02] disabled:opacity-50 w-full sm:w-auto text-center"
+                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-white hover:bg-gray-100 text-gray-950 shadow-sm transition-colors disabled:opacity-50 w-full sm:w-auto cursor-pointer disabled:cursor-not-allowed"
               >
                 {generatingFinalPaper ? (
                   <Loader2 className="w-4 h-4 animate-spin text-gray-950 shrink-0" />
@@ -202,7 +215,7 @@ export default function Predictions() {
                     ? 'Analyzing 5-Yr Papers...'
                     : masterPaper
                       ? 'Regenerate Final Paper'
-                      : 'Generate Final Paper Now'}
+                      : 'Generate Final Paper'}
                 </span>
               </button>
             </div>
@@ -226,73 +239,73 @@ export default function Predictions() {
           onAction={isAiConnected ? handleGenerateFreshPredictions : null}
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Summary Banner if Available */}
           {analysis?.analysis_data?.summary && (
-            <div className="p-6 rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 shadow-xs">
-              <h3 className="text-sm font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-2 flex items-center gap-2">
-                <BookOpen className="w-4 h-4" /> Examination Trend Summary
+            <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 mb-1.5 flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" /> Examination Trend Summary
               </h3>
-              <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-gray-700 dark:text-neutral-300 leading-relaxed">
                 {analysis.analysis_data.summary}
               </p>
               {analysis.years_analyzed?.length > 0 && (
-                <p className="text-xs text-gray-400 mt-3">
-                  Historical Archive Analyzed: {analysis.years_analyzed.join(', ')}
+                <p className="text-[11px] text-gray-400 dark:text-neutral-500 mt-2 font-mono">
+                  Historical Archive: {analysis.years_analyzed.join(', ')}
                 </p>
               )}
             </div>
           )}
 
           {/* Predictions Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {predictionsList.map((item, idx) => (
               <div
                 key={idx}
-                className="p-6 rounded-3xl bg-white dark:bg-[#0a0a0a] border border-gray-200 dark:border-gray-800 shadow-2xs hover:shadow-lg transition-all flex flex-col justify-between"
+                className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs hover:border-gray-300 dark:hover:border-neutral-700 transition-colors flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-gray-100 dark:bg-[#14161e] border border-gray-200/70 dark:border-neutral-800 text-gray-700 dark:text-neutral-300">
                       {item.category || 'Predicted Question'}
                     </span>
-                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 font-mono">
                       {item.suggested_marks ? `${item.suggested_marks} Marks` : '10 Marks'}
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-gray-900 dark:text-gray-100 mb-2 leading-snug">
+                  <h3 className="md:font-display text-sm sm:text-base font-bold text-gray-900 dark:text-gray-100 mb-1.5 leading-snug">
                     {item.topic_or_question || item.topic}
                   </h3>
 
-                  <p className="text-xs text-gray-400 mb-3">
+                  <p className="text-[11px] text-gray-400 dark:text-neutral-500 mb-2.5">
                     {item.relevant_unit || item.unit || 'Core Unit'}
                   </p>
 
                   {/* Confidence Badge */}
-                  <div className="mb-4">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-900">
+                  <div className="mb-3">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-900">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
                       {item.confidence_category || item.confidence || 'High Historical Priority'}
                     </span>
                   </div>
 
                   {/* Recommendation Reason */}
-                  <div className="mb-4">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                  <div className="mb-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-neutral-500 mb-1">
                       Historical Rationale
                     </p>
-                    <p className="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                    <p className="text-xs text-gray-600 dark:text-neutral-300 leading-relaxed">
                       {item.reason_for_recommendation || item.reason}
                     </p>
                   </div>
 
                   {/* Preparation Advice */}
-                  <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 mb-4">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1 flex items-center gap-1">
+                  <div className="p-3 rounded-xl bg-gray-50/90 dark:bg-[#12141b] border border-gray-200/70 dark:border-neutral-800 mb-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-neutral-500 mb-1 flex items-center gap-1">
                       <Sparkles className="w-3 h-3 text-indigo-500" /> Scoring Advice
                     </p>
-                    <p className="text-xs text-gray-700 dark:text-gray-300 leading-relaxed">
+                    <p className="text-xs text-gray-700 dark:text-neutral-300 leading-relaxed">
                       {item.preparation_advice || item.advice || 'Master standard definitions, architectural diagrams, and point-wise explanations.'}
                     </p>
                   </div>
@@ -300,7 +313,7 @@ export default function Predictions() {
 
                 <Link
                   to={`/mentor?topic=${encodeURIComponent(item.topic_or_question || item.topic)}&subjectId=${selectedSubject?._id}`}
-                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black shadow-xs transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold bg-gray-950 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black shadow-2xs transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   Practice Answer with SANKALP AI

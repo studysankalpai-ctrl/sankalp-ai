@@ -6,13 +6,13 @@ export const cLessons = [
     level: 'Beginner',
     duration: '8 min',
     definition:
-      'A computer program is simply a list of clear instructions you give to a computer, written top to bottom. Unlike humans, computers cannot guess what you mean — so programming languages use exact spelling and punctuation (called Syntax).',
+      'A computer program is simply a list of clear instructions you give to a computer, written top to bottom. Unlike humans, computers cannot guess what you mean  so programming languages use exact spelling and punctuation (called Syntax).',
     analogy:
       'Think of coding like writing a food recipe card for a robot chef. If you skip "Step 1: Turn on stove" or write confusing instructions, the robot stops and shows an error. When your steps are exact, the robot cooks your dish every single time.',
     whyWeNeedIt:
       'Every app, game, ATM machine, and operating system works by reading lines of code one by one. Once you understand how 5 simple lines print text to the screen, you already know how every C program starts.',
     keyPoints: [
-      'Code always runs top-to-bottom inside main() — like reading a page from line 1 downwards.',
+      'Code always runs top-to-bottom inside main()  like reading a page from line 1 downwards.',
       'A Terminal (black/console box below) is where the computer displays its answers back to you.',
       'Compiler = translator that checks your grammar BEFORE running. If anything is misspelled, it warns you politely.',
       'In C, almost every command line ends with a semicolon ; (think of ; as a full stop "." in English).',
@@ -27,7 +27,7 @@ int main() {
     syntaxBreakdown: [
       { token: '#include <stdio.h>', desc: 'Opens the Standard Input/Output toolbox so you can use printf() to show text on screen.' },
       { token: 'int main()', desc: 'The front door of your program. C ALWAYS begins reading right here.' },
-      { token: '{  and  }', desc: 'Curly brackets work like "Start Block" and "End Block" — all your steps live inside them.' },
+      { token: '{  and  }', desc: 'Curly brackets work like "Start Block" and "End Block"  all your steps live inside them.' },
       { token: 'printf("...");', desc: 'Stands for "print formatted". Anything inside double quotes "..." gets shown on screen.' },
       { token: '; (semicolon)', desc: 'Full stop at the end of a command. Missing ; is the #1 mistake beginners make!' },
       { token: 'return 0;', desc: 'Tells the computer "All finished, 0 errors!" and closes cleanly.' },
@@ -183,7 +183,7 @@ int main() {
     analogy:
       'printf() is a loudspeaker speaking to the user. scanf() is an open basket waiting for the user to drop a number in, and &num tells C the exact locker number where that basket sits.',
     whyWeNeedIt:
-      'Real programs do not just repeat fixed text — a calculator, ATM, or login page must ask the user for numbers or passwords and respond dynamically.',
+      'Real programs do not just repeat fixed text  a calculator, ATM, or login page must ask the user for numbers or passwords and respond dynamically.',
     keyPoints: [
       'Every statement in C must end with a semicolon (;).',
       'Always use & (address-of operator) before variable names inside scanf() (except strings).',
@@ -210,7 +210,7 @@ int main() {
     commonErrors: [
       {
         mistake: 'scanf("%d", num);   // missing &',
-        why: 'Without &, scanf does not know WHERE in memory to save the typed number — the program crashes.',
+        why: 'Without &, scanf does not know WHERE in memory to save the typed number  the program crashes.',
         fix: 'Always write & before the variable: scanf("%d", &num);',
       },
       {
@@ -293,7 +293,7 @@ int main() {
         sampleInput: '10\n20',
         sampleOutput: 'Before Swap: a = 10, b = 20\nAfter Swap: a = 20, b = 10',
         stepsToSolve: [
-          'Imagine holding tea in cup a and coffee in cup b — you need an empty cup temp to swap them!',
+          'Imagine holding tea in cup a and coffee in cup b  you need an empty cup temp to swap them!',
           'Step 1: Print "Before Swap" values using %d.',
           'Step 2: Pour a into temp -> temp = a;',
           'Step 3: Pour b into a -> a = b;',
@@ -520,13 +520,13 @@ int main() {
     commonErrors: [
       {
         mistake: 'if (marks = 90)   // single =',
-        why: 'Single = assigns 90 instead of checking equality — it is always treated as True!',
+        why: 'Single = assigns 90 instead of checking equality  it is always treated as True!',
         fix: 'Use double equals to compare: if (marks == 90)',
       },
       {
         mistake: 'if (marks >= 90);  // semicolon right after if (...)',
         why: 'Semicolon ends the if statement immediately, so the next { ... } always executes!',
-        fix: 'NEVER put a semicolon after if (...) — open { directly.',
+        fix: 'NEVER put a semicolon after if (...)  open { directly.',
       },
     ],
     exampleTitle: 'Student Grade Calculator',
@@ -647,7 +647,7 @@ int main() {
     level: 'Beginner',
     duration: '14 min',
     definition:
-      'A loop repeats a block of code automatically until a condition becomes false — so you do not have to copy-paste the same code 100 times.',
+      'A loop repeats a block of code automatically until a condition becomes false  so you do not have to copy-paste the same code 100 times.',
     analogy:
       'Think of walking 10 stairs. Instead of writing "Step up 1, Step up 2... Step up 10", a loop simply says: "Start at stair 1; keep stepping up while stair <= 10; add 1 each step."',
     whyWeNeedIt:
@@ -710,7 +710,7 @@ int main() {
       { line: 'int n = 5;', meaning: 'Sets the number whose table we want (5).' },
       { line: 'for (int i = 1; i <= 10; i++) {', meaning: 'Starts counter i at 1; loops while i <= 10; increases i by 1 each round.' },
       { line: '    printf("%d x %d = %d\\n", n, i, n * i);', meaning: 'Fills 3 boxes: first %d = n, second = i, third = n * i.' },
-      { line: '}', meaning: 'End of one loop round — goes back to i++ and repeats until i reaches 11.' },
+      { line: '}', meaning: 'End of one loop round  goes back to i++ and repeats until i reaches 11.' },
     ],
     dryRunSteps: [
       'Round 1: i = 1 (1 <= 10 True) -> prints 5 x 1 = 5, then i becomes 2.',
@@ -840,7 +840,7 @@ for (int i = 0; i < 5; i++) {
     ],
     exampleTitle: 'Find Maximum Element in Array',
     exampleExplanation:
-      'Assumes the first box holds the largest value, then checks every remaining box — replacing max whenever a larger number appears.',
+      'Assumes the first box holds the largest value, then checks every remaining box  replacing max whenever a larger number appears.',
     exampleCode: `#include <stdio.h>
 
 int main() {
@@ -972,7 +972,7 @@ int main() {
     keyPoints: [
       'A function has 3 parts: Return Type (what answer comes back), Name, and Parameters (inputs it receives).',
       'Use "void" if a function only prints something and returns nothing.',
-      'In Recursion, ALWAYS write the Base Case (stop rule) first — otherwise it repeats forever!',
+      'In Recursion, ALWAYS write the Base Case (stop rule) first  otherwise it repeats forever!',
     ],
     syntaxTitle: 'Function & Recursion Syntax',
     syntax: `return_type function_name(param_type param) {
@@ -992,7 +992,7 @@ int fact(int n) {
     commonErrors: [
       {
         mistake: 'Calling a function before declaring it in C',
-        why: 'C reads strictly from top to bottom — if main() uses add() before C sees add(), compiler complains.',
+        why: 'C reads strictly from top to bottom  if main() uses add() before C sees add(), compiler complains.',
         fix: 'Define your helper functions ABOVE main()!',
       },
       {
@@ -1124,7 +1124,7 @@ int main() {
     definition:
       'A Pointer is a variable that stores the memory address of another variable instead of a regular value. A Structure (struct) groups multiple different properties (like name, roll no, marks) together into one custom record.',
     analogy:
-      'A Pointer is like saving a friend\'s Google Maps home PIN instead of carrying their whole house around — *ptr visits that address to read or edit what is inside! A struct is an Admission Form holding Name + Age + Marks on one sheet.',
+      'A Pointer is like saving a friend\'s Google Maps home PIN instead of carrying their whole house around  *ptr visits that address to read or edit what is inside! A struct is an Admission Form holding Name + Age + Marks on one sheet.',
     whyWeNeedIt:
       'Normally functions only get a photocopy of your variables, so swapping inside a function fails! Passing &address via Pointers lets functions modify the ORIGINAL variables directly.',
     keyPoints: [

@@ -151,7 +151,7 @@ export default function Books() {
     setAuthor(detectedAuthor);
     setEdition(detectedEdition);
     setDescription(`Prescribed academic textbook for syllabus topics (${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB).`);
-    toast.success(`Loaded "${cleanTitle}" — ready to upload!`);
+    toast.success(`Loaded "${cleanTitle}"  ready to upload!`);
   };
 
   // Optional manual deep scan for complex PDFs
@@ -358,7 +358,7 @@ export default function Books() {
             {file && (
               <div className="flex items-center justify-between pt-1">
                 <span className="text-[11px] text-emerald-400 font-medium">
-                  ✓ File ready ({(file.size / (1024 * 1024)).toFixed(1)} MB) — metadata instantly filled below
+                  ✓ File ready ({(file.size / (1024 * 1024)).toFixed(1)} MB)  metadata instantly filled below
                 </span>
                 <button
                   type="button"

@@ -98,7 +98,7 @@ export function cleanMarkdownText(str) {
   // 7. Unicode dashes, hyphens, and quotes
   clean = clean
     .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, '-')
-    .replace(/[–—]/g, '-')
+    .replace(/[–]/g, '-')
     .replace(/[\u201C\u201D\u201E\u201F«»]/g, '"')
     .replace(/[\u2018\u2019\u201A\u201B‹›`]/g, "'")
     .replace(/…/g, '...');
@@ -783,10 +783,10 @@ export async function exportMockTestScorecardPdf(res) {
     res.percentage >= 80
       ? 'Distinction (Honours)'
       : res.percentage >= 60
-      ? 'First Division'
-      : res.percentage >= 50
-      ? 'Second Division'
-      : 'Needs Improvement';
+        ? 'First Division'
+        : res.percentage >= 50
+          ? 'Second Division'
+          : 'Needs Improvement';
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
@@ -1038,8 +1038,8 @@ export async function exportVivaScorecardPdf({
   const rawGrade = typeof finalReport.grade === 'string'
     ? finalReport.grade
     : typeof finalReport.grade === 'object' && finalReport.grade?.letter
-    ? `${finalReport.grade.letter} ${finalReport.grade.description || ''}`
-    : 'Grade A';
+      ? `${finalReport.grade.letter} ${finalReport.grade.description || ''}`
+      : 'Grade A';
   const cleanGrade = String(rawGrade).replace(/^Grade\s+/i, '');
   doc.text(cleanGrade.substring(0, 14), MARGIN_LEFT + 73, y + 13.5, { align: 'center' });
 
@@ -1048,10 +1048,10 @@ export async function exportVivaScorecardPdf({
     percentage >= 75
       ? 'Distinction / Exemplary'
       : percentage >= 60
-      ? 'First Division / Competent'
-      : percentage >= 50
-      ? 'Second Division / Satisfactory'
-      : 'Requires Further Preparation';
+        ? 'First Division / Competent'
+        : percentage >= 50
+          ? 'Second Division / Satisfactory'
+          : 'Requires Further Preparation';
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
@@ -1069,8 +1069,8 @@ export async function exportVivaScorecardPdf({
   const verdictText = typeof finalReport.verdict === 'string'
     ? finalReport.verdict
     : typeof finalReport.verdict === 'object'
-    ? JSON.stringify(finalReport.verdict)
-    : '';
+      ? JSON.stringify(finalReport.verdict)
+      : '';
   if (verdictText) {
     if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
     doc.setFillColor(241, 245, 249);
@@ -1256,18 +1256,18 @@ export async function exportVivaScorecardPdf({
   const rawStrengths = Array.isArray(finalReport.strengths)
     ? finalReport.strengths
     : typeof finalReport.strengths === 'string'
-    ? [finalReport.strengths]
-    : [];
+      ? [finalReport.strengths]
+      : [];
   const rawWeaknesses = Array.isArray(finalReport.weaknesses)
     ? finalReport.weaknesses
     : typeof finalReport.weaknesses === 'string'
-    ? [finalReport.weaknesses]
-    : [];
+      ? [finalReport.weaknesses]
+      : [];
   const rawTrapQuestions = Array.isArray(finalReport.examiner_trap_questions)
     ? finalReport.examiner_trap_questions
     : typeof finalReport.examiner_trap_questions === 'string'
-    ? [finalReport.examiner_trap_questions]
-    : [];
+      ? [finalReport.examiner_trap_questions]
+      : [];
 
   if (rawStrengths.length > 0 || rawWeaknesses.length > 0) {
     if (y + 35 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }

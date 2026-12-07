@@ -110,11 +110,11 @@ export default function LearningLessonPanel({
       : 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300 dark:border-purple-800/60';
 
   return (
-    <div className="w-full h-full flex flex-col bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-neutral-800/80 overflow-hidden shadow-xs dark:shadow-2xl">
+    <div className="w-full h-full flex flex-col bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200/85 dark:border-neutral-800/85 overflow-hidden shadow-2xs dark:shadow-xl">
       {/* ============================================================ */}
       {/* TOP LESSON HEADER & PROGRESS                                 */}
       {/* ============================================================ */}
-      <div className="p-3 sm:p-4 bg-gray-50 dark:bg-[#121212] border-b border-gray-200 dark:border-neutral-800/80 space-y-2.5 shrink-0">
+      <div className="p-2.5 sm:p-3 bg-gray-50/95 dark:bg-[#101218] border-b border-gray-200/85 dark:border-neutral-800/85 space-y-2 shrink-0">
         {/* Top Row: Lesson Catalog Button & Prev/Next Controls */}
         <div className="flex items-center justify-between gap-2">
           <button
@@ -169,7 +169,7 @@ export default function LearningLessonPanel({
                 Lesson {activeLesson.number} • {activeLesson.duration}
               </span>
             </div>
-            <h2 className="text-sm sm:text-base font-extrabold text-gray-950 dark:text-white leading-snug">
+            <h2 className="md:font-display text-sm sm:text-base font-extrabold text-gray-950 dark:text-white leading-snug tracking-tight">
               {activeLesson.title}
             </h2>
           </div>
@@ -250,7 +250,7 @@ export default function LearningLessonPanel({
       {/* ============================================================ */}
       {/* SCROLLABLE LESSON BODY                                       */}
       {/* ============================================================ */}
-      <div ref={scrollBodyRef} className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+      <div ref={scrollBodyRef} className="flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-3">
         {/* TAB 1: CONCEPT DEFINITION, RULES & SYNTAX */}
         {subTab === 'concept' && (
           <div className="space-y-4 animate-in fade-in duration-150">

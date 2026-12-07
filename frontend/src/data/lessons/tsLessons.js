@@ -13,7 +13,7 @@ export const tsLessons = [
       'Almost every modern company uses TypeScript with React and Node because it catches silly typos and missing properties before users ever see a bug.',
     keyPoints: [
       'A colon + type (`name: string`) says what kind of value that variable holds.',
-      'Valid JavaScript is almost always valid TypeScript — you just add `: type` annotations!',
+      'Valid JavaScript is almost always valid TypeScript  you just add `: type` annotations!',
       'Types (`: number`, `: string`, `: boolean`) exist during checking and compile cleanly away.',
     ],
     syntaxTitle: 'Basic TypeScript Program',
@@ -98,7 +98,7 @@ console.log("Score =", score);
     definition:
       'Core primitives in TypeScript are `string`, `number` (both ints and decimals!), `boolean`, and typed arrays like `number[]` or `string[]`.',
     analogy:
-      'Think of `scores: number[]` as an egg carton labeled "Numbers ONLY" — TypeScript refuses to let you accidentally drop `"hello"` inside that number list.',
+      'Think of `scores: number[]` as an egg carton labeled "Numbers ONLY"  TypeScript refuses to let you accidentally drop `"hello"` inside that number list.',
     whyWeNeedIt:
       'Guarantees every element inside arrays matches the expected type when looping or calculating averages.',
     keyPoints: [
@@ -483,7 +483,7 @@ ERROR: Invalid API Key`,
         id: 'ts-4-p1',
         title: 'Format ID Union Helper',
         difficulty: 'Easy',
-        statement: 'Write printCode(code: string | number): void — uppercase if string, prefix "SUB-" if number.',
+        statement: 'Write printCode(code: string | number): void  uppercase if string, prefix "SUB-" if number.',
         sampleInput: '',
         sampleOutput: 'MCA101\nSUB-102',
         stepsToSolve: [
@@ -542,9 +542,9 @@ console.log(\`Hard -> \${getPoints("Hard")} pts\`);
     level: 'Intermediate',
     duration: '14 min',
     definition:
-      'Generics `<T>` act like type placeholders — letting one reusable function or `Stack<T>` class adapt to `number`, `string`, or any custom interface WITHOUT losing type safety!',
+      'Generics `<T>` act like type placeholders  letting one reusable function or `Stack<T>` class adapt to `number`, `string`, or any custom interface WITHOUT losing type safety!',
     analogy:
-      'A Generic `Stack<T>` is a transparent container: put apples (`Stack<number>`) inside and it ONLY gives apples back; put books (`Stack<string>`) inside and it ONLY gives books back — zero copy-pasting two separate classes!',
+      'A Generic `Stack<T>` is a transparent container: put apples (`Stack<number>`) inside and it ONLY gives apples back; put books (`Stack<string>`) inside and it ONLY gives books back  zero copy-pasting two separate classes!',
     whyWeNeedIt:
       'Powers reusable utilities (`Partial<T>`, `Record<K, V>`) and clean data structures.',
     keyPoints: [

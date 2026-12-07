@@ -18,6 +18,14 @@ const MONACO_LANG_MAP = {
 };
 
 const CUSTOM_FORMATTER_LANGS = ['c', 'cpp', 'java', 'python'];
+const FILE_NAME_MAP = {
+  c: 'main.c',
+  cpp: 'main.cpp',
+  python: 'main.py',
+  java: 'Main.java',
+  javascript: 'index.js',
+  typescript: 'index.ts',
+};
 let monacoFormattersRegistered = false;
 
 function registerSankalpMonacoFormatters(monaco) {
@@ -253,26 +261,34 @@ export default function CodeEditor({
 
   onFormatRef.current = handleFormatCode;
 
+  const lineCount = code ? code.split('\n').length : 1;
+  const displayFileName = FILE_NAME_MAP[language] || `main.${language}`;
+
   return (
-    <div className="relative w-full h-full flex flex-col bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200 dark:border-neutral-800/80 overflow-hidden shadow-sm dark:shadow-2xl">
-      {/* Editor Sub-header bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-gray-50 dark:bg-[#121212] border-b border-gray-200 dark:border-neutral-800/80 text-xs text-gray-500 dark:text-neutral-400 select-none">
+    <div className="relative w-full h-full flex flex-col bg-white dark:bg-[#0a0a0a] rounded-xl border border-gray-200/85 dark:border-neutral-800/85 overflow-hidden shadow-2xs dark:shadow-xl">
+      {/* Minimal Editor Sub-header */}
+      <div className="flex items-center justify-between px-2.5 py-1 bg-gray-50/95 dark:bg-[#101218] border-b border-gray-200/85 dark:border-neutral-800/85 text-xs text-gray-500 dark:text-neutral-400 select-none">
         <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-red-500/70 inline-block" />
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500/70 inline-block" />
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/70 inline-block" />
-          <span className="ml-2 font-mono uppercase font-semibold text-gray-700 dark:text-neutral-300 text-[11px] tracking-wider">
-            {language}
+          <div className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-rose-500/75 inline-block" />
+            <span className="w-2 h-2 rounded-full bg-amber-500/75 inline-block" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500/75 inline-block" />
+          </div>
+          <span className="font-mono font-semibold text-gray-700 dark:text-neutral-200 text-[11px]">
+            {displayFileName}
+          </span>
+          <span className="hidden sm:inline font-mono text-[10px] text-gray-400 dark:text-neutral-500">
+            · {lineCount} ln
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {!readOnly && (
             <button
               type="button"
               onClick={handleFormatCode}
               title="Auto Format Code (Alt+Shift+F)"
-              className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-gray-200/80 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
+              className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-indigo-600 dark:hover:text-indigo-300 hover:bg-gray-200/70 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Sparkles className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
               <span>Format</span>
@@ -282,7 +298,7 @@ export default function CodeEditor({
             type="button"
             onClick={handleCopyCode}
             title="Copy Code"
-            className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/80 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
+            className="px-2 py-0.5 rounded-md text-[11px] font-medium text-gray-600 dark:text-neutral-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-neutral-800 transition-colors flex items-center gap-1 cursor-pointer"
           >
             {copied ? (
               <Check className="w-3 h-3 text-emerald-500 dark:text-emerald-400" />

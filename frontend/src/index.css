@@ -83,6 +83,43 @@ body {
   overflow-x: hidden;
 }
 
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+@keyframes landing-aurora-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.animate-landing-aurora {
+  animation: landing-aurora-float 14s ease-in-out infinite;
+}
+
+@keyframes owl-slow-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-owl-orbit {
+  animation: owl-slow-spin 34s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-landing-aurora,
+  .animate-owl-orbit {
+    animation: none !important;
+  }
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

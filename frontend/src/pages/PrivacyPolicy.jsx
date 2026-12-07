@@ -79,7 +79,7 @@ export default function PrivacyPolicy() {
     <LegalDocumentLayout
       activeTab="privacy"
       title="Privacy Policy"
-      subtitle="How SANKALP AI handles your study notes, AI API keys, voice inputs, and device storage — with zero student tracking or forced sign-ups."
+      subtitle="How SANKALP AI handles your study notes, AI API keys, voice inputs, and device storage  with zero student tracking or forced sign-ups."
       lastUpdated="November 29, 2026"
       icon={ShieldCheck}
       sections={PRIVACY_SECTIONS}

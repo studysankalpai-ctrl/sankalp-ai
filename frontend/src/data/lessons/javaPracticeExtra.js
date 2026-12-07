@@ -296,7 +296,7 @@ public class Main {
       stepsToSolve: [
         'Build rev via loop, or compare s.equalsIgnoreCase(rev).',
       ],
-      hint: 'Use .equalsIgnoreCase() — never ==!',
+      hint: 'Use .equalsIgnoreCase()  never ==!',
       starterCode: `public class Main {
     public static void main(String[] args) {
         String s = "Madam", rev = "";

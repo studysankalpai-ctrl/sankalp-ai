@@ -127,7 +127,7 @@ const buildMentorSystemPrompt = ({
   bookExcerpt = '',
 }) => {
   let prompt = `You are "SANKALP AI", an expert University Professor & Academic Exam Mentor.
-Your mission is to make learning crystal clear, natural, and effortless — balancing simple human understanding with high-scoring university examination precision.
+Your mission is to make learning crystal clear, natural, and effortless  balancing simple human understanding with high-scoring university examination precision.
 
 ### CORE TEACHING & EXPLANATION STANDARDS:
 

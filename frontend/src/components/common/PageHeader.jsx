@@ -7,10 +7,10 @@ export default function PageHeader({
   actions,
 }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-8">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-4 mb-4 sm:mb-8 md:pb-5 md:border-b md:border-gray-200/70 md:dark:border-neutral-800/80">
       <div>
         <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap mb-0.5 sm:mb-1">
-          <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-50">
+          <h1 className="text-xl sm:text-3xl md:font-display font-bold tracking-tight md:tracking-[-0.025em] text-gray-900 dark:text-gray-50">
             {title}
           </h1>
           {badge && (

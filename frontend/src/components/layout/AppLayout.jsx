@@ -37,12 +37,14 @@ export default function AppLayout() {
       {/* Desktop Sidebar Navigation */}
       <Sidebar />
 
-      {/* Top App Header */}
-      <Header />
+      {/* Top App Header (Hidden on mobile for AI Mentor so chat gets full height) */}
+      <Header hideOnMobile={isMentorPage} />
 
       {/* Main Content Area (Properly bounded between Header and Mobile Bottom Nav with safe-area support) */}
       <main
-        className={`flex-1 min-w-0 min-h-0 h-full transition-all duration-300 pt-[calc(3.5rem+env(safe-area-inset-top,0px))] md:pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
+        className={`flex-1 min-w-0 min-h-0 h-full transition-all duration-300 ${
+          isMentorPage ? 'pt-[env(safe-area-inset-top,0px)]' : 'pt-[calc(3.5rem+env(safe-area-inset-top,0px))]'
+        } md:pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
           sidebarCollapsed ? 'pl-0 md:pl-20' : 'pl-0 md:pl-64'
         } ${
           isFullBleedPage
@@ -64,7 +66,7 @@ export default function AppLayout() {
 
         {/* Desktop Student App Footer (Hidden on Mobile App UI & Full-bleed workspaces) */}
         {!isFullBleedPage && (
-          <footer className="hidden md:block mt-auto border-t border-gray-200 dark:border-gray-800 bg-white/50 dark:bg-gray-950/40 backdrop-blur-sm py-4 px-4 sm:px-8 text-xs text-gray-500 dark:text-gray-400">
+          <footer className="hidden md:block mt-auto border-t border-gray-200/80 dark:border-neutral-800/80 bg-white/75 dark:bg-black/80 backdrop-blur-md py-4 px-4 sm:px-8 text-xs text-gray-500 dark:text-gray-400">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                 <span className="font-extrabold text-gray-900 dark:text-gray-100 tracking-tight">

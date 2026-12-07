@@ -6,7 +6,7 @@ export const jsLessons = [
     level: 'Beginner',
     duration: '8 min',
     definition:
-      'JavaScript runs line by line inside browsers and Node.js servers. To print anything to your screen, just write console.log("message"); — no classes or #include setup needed!',
+      'JavaScript runs line by line inside browsers and Node.js servers. To print anything to your screen, just write console.log("message");  no classes or #include setup needed!',
     analogy:
       'Think of console.log(...) like writing onto a sticky note and sticking it straight onto your screen so you can watch what your code is thinking.',
     whyWeNeedIt:
@@ -35,7 +35,7 @@ console.log("10 + 5 =", 10 + 5);`,
       },
       {
         mistake: 'Console.log("Hi")   // capital C',
-        why: 'JavaScript is case-sensitive — console must be small letters.',
+        why: 'JavaScript is case-sensitive  console must be small letters.',
         fix: 'Always write lowercase console.log("Hi");',
       },
     ],
@@ -131,7 +131,7 @@ console.log("Result =", 0);
     keyPoints: [
       'Prefer const everywhere unless a variable genuinely changes (then use let). Avoid old var.',
       'ALWAYS use === (strict equality) instead of == (which thinks 10 == "10"!).',
-      'Backticks (`) sit near top-left of keyboard (Esc / Tab key area) — NOT single quotes (\').',
+      'Backticks (`) sit near top-left of keyboard (Esc / Tab key area)  NOT single quotes (\').',
     ],
     syntaxTitle: 'Modern JS Variables & Backticks',
     syntax: `const college = "Sankalp"; // locked
@@ -242,7 +242,7 @@ console.log("Strict (===):", a === b);
     whyWeNeedIt:
       'Conditionals + loops solve everyday filtering, validation, and classic coding interviews.',
     keyPoints: [
-      'Always test combined case (i % 15 === 0) FIRST in FizzBuzz — otherwise i % 3 catches 15 too early!',
+      'Always test combined case (i % 15 === 0) FIRST in FizzBuzz  otherwise i % 3 catches 15 too early!',
       'for (const item of array) gives values directly; use for..in only for object keys.',
     ],
     syntaxTitle: 'JS Conditionals & for-of Loop',
@@ -358,7 +358,7 @@ const greet = (name = "Guest") => \`Hi \${name}\`;`,
     commonErrors: [
       {
         mistake: 'const f = (x) => { x * 2 }  // curly braces WITHOUT return!',
-        why: 'With { }, JS expects explicit return — otherwise f(5) gives undefined!',
+        why: 'With { }, JS expects explicit return  otherwise f(5) gives undefined!',
         fix: 'Either drop braces `(x) => x * 2` OR add `return x * 2`.',
       },
     ],
@@ -443,7 +443,7 @@ console.log(cToF(100));
       'Powers almost all data rendering in React and Node backends cleanly without manual index loops.',
     keyPoints: [
       'arr.sort() sorts ALPHABETICALLY by default ([10, 2] -> "10" before "2"!). Always pass (a, b) => a - b for numbers!',
-      'filter and map NEVER edit original array — they safely return fresh arrays.',
+      'filter and map NEVER edit original array  they safely return fresh arrays.',
     ],
     syntaxTitle: 'Chaining filter -> map -> reduce',
     syntax: `const ans = arr
@@ -546,7 +546,7 @@ console.log(\`Total Bill: Rs. \${total}\`);
     definition:
       'Spread (...) unpacks properties or array items cleanly to clone/update without mutating original state. Destructuring ({ name, score } = obj) extracts fields in 1 readable line.',
     analogy:
-      '{ ...baseProfile, score: 91 } takes a clean photocopy of baseProfile and edits ONLY score on the copy — keeping the original paper untouched!',
+      '{ ...baseProfile, score: 91 } takes a clean photocopy of baseProfile and edits ONLY score on the copy  keeping the original paper untouched!',
     whyWeNeedIt:
       'Essential everyday pattern in React state management and API data handling.',
     keyPoints: [
@@ -565,7 +565,7 @@ const city = copy.address?.city ?? "Unknown";`,
     commonErrors: [
       {
         mistake: 'Forgetting spread: const copy = obj; copy.score = 99;',
-        why: 'Without { ...obj }, both variables point to the SAME object — changing copy mutates original!',
+        why: 'Without { ...obj }, both variables point to the SAME object  changing copy mutates original!',
         fix: 'Clone with `{ ...obj, score: 99 }`.',
       },
     ],
@@ -653,7 +653,7 @@ console.log(\`Topper: \${topper.name} (\${topper.m})\`);
     definition:
       'A Promise represents a future value (like waiting for an API response). Marking a function `async` lets you use `await` to pause smoothly until the Promise resolves, using try/catch for errors.',
     analogy:
-      'Ordering pizza gives you a receipt (Promise) — instead of standing frozen at the door blocking traffic, await waits cleanly inside your async kitchen and serves the pizza (or catches "Out of Stock" error).',
+      'Ordering pizza gives you a receipt (Promise)  instead of standing frozen at the door blocking traffic, await waits cleanly inside your async kitchen and serves the pizza (or catches "Out of Stock" error).',
     whyWeNeedIt:
       'Fetching backend APIs, reading files, or calling AI models are all asynchronous in JavaScript.',
     keyPoints: [

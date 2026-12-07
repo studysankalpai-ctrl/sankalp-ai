@@ -28,28 +28,28 @@ import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 import toast from 'react-hot-toast';
 
-// Bottom Nav — 5 primary tabs using SANKALP's exact icons
+// Bottom Nav  5 primary tabs using SANKALP's exact icons
 const PRIMARY_TABS = [
-  { label: 'Home',    path: '/dashboard', icon: Home },
-  { label: 'Mentor',  path: '/mentor',    icon: Bot,        showAiDot: true },
-  { label: 'AI Viva', path: '/viva',      icon: Mic,        showLiveDot: true },
-  { label: 'Library', path: '/library',   icon: FolderTree },
+  { label: 'Home', path: '/dashboard', icon: Home },
+  { label: 'Mentor', path: '/mentor', icon: Bot, showAiDot: true },
+  { label: 'AI Viva', path: '/viva', icon: Mic, showLiveDot: true },
+  { label: 'Library', path: '/library', icon: FolderTree },
 ];
 
 // All other SANKALP modules & tools inside the native "More" bottom sheet (100% feature parity with Sidebar)
 const MORE_ITEMS = [
-  { label: 'Practice Qs',       path: '/practice',     icon: PenTool },
-  { label: 'Coding Lab',        path: '/coding-lab',   icon: Terminal,       badge: 'LAB' },
-  { label: 'Business Lab',      path: '/business-lab', icon: Briefcase,      badge: 'MBA' },
-  { label: '5-Yr Paper',        path: '/predictions',  icon: TrendingUp,     badge: '5-Yr' },
-  { label: 'Important Topics',  path: '/topics',       icon: Star },
-  { label: 'Timed Mock Tests',  path: '/tests',        icon: ClipboardCheck },
-  { label: 'My Subjects',       path: '/subjects',     icon: Layers },
-  { label: 'Study Planner',     path: '/planner',      icon: Calendar },
-  { label: '1-Page Revision',   path: '/revision',     icon: RotateCcw },
-  { label: 'Saved Notes',       path: '/bookmarks',    icon: Bookmark },
-  { label: 'User Guide',        path: '/guide',        icon: BookOpen,       badge: 'Guide' },
-  { label: 'Settings',          path: '/settings',     icon: Settings },
+  { label: 'Practice Qs', path: '/practice', icon: PenTool },
+  { label: 'Coding Lab', path: '/coding-lab', icon: Terminal, badge: 'LAB' },
+  { label: 'Business Lab', path: '/business-lab', icon: Briefcase, badge: 'MBA' },
+  { label: '5-Yr Paper', path: '/predictions', icon: TrendingUp, badge: '5-Yr' },
+  { label: 'Important Topics', path: '/topics', icon: Star },
+  { label: 'Timed Mock Tests', path: '/tests', icon: ClipboardCheck },
+  { label: 'My Subjects', path: '/subjects', icon: Layers },
+  { label: 'Study Planner', path: '/planner', icon: Calendar },
+  { label: '1-Page Revision', path: '/revision', icon: RotateCcw },
+  { label: 'Saved Notes', path: '/bookmarks', icon: Bookmark },
+  { label: 'User Guide', path: '/guide', icon: BookOpen, badge: 'Guide' },
+  { label: 'Settings', path: '/settings', icon: Settings },
 ];
 
 export default function MobileBottomNav() {
@@ -146,33 +146,30 @@ export default function MobileBottomNav() {
                   key={item.path}
                   to={item.path}
                   onClick={() => setMoreOpen(false)}
-                  className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border transition-all relative cursor-pointer ${
-                    isActive
+                  className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border transition-all relative cursor-pointer ${isActive
                       ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
                       : 'bg-gray-50/80 dark:bg-neutral-900/70 border-gray-200/70 dark:border-neutral-800 text-gray-700 dark:text-gray-300 active:scale-95'
-                  }`}
+                    }`}
                 >
                   {item.badge && (
                     <span
-                      className={`absolute top-1.5 right-1.5 text-[8px] font-black uppercase px-1.5 py-0.5 rounded-md leading-none ${
-                        item.isNew
+                      className={`absolute top-1.5 right-1.5 text-[8px] font-black uppercase px-1.5 py-0.5 rounded-md leading-none ${item.isNew
                           ? 'bg-emerald-500 text-white'
                           : isActive
-                          ? 'bg-white/20 dark:bg-black/15 text-white dark:text-black'
-                          : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
-                      }`}
+                            ? 'bg-white/20 dark:bg-black/15 text-white dark:text-black'
+                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                        }`}
                     >
                       {item.badge}
                     </span>
                   )}
                   <Icon
-                    className={`w-5 h-5 ${
-                      isActive
+                    className={`w-5 h-5 ${isActive
                         ? 'text-white dark:text-black'
                         : item.isNew
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-gray-700 dark:text-gray-300'
-                    }`}
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-gray-700 dark:text-gray-300'
+                      }`}
                   />
                   <span className="text-[10px] font-bold text-center leading-tight line-clamp-2">
                     {item.label}
@@ -238,11 +235,10 @@ export default function MobileBottomNav() {
               onClick={() => setMoreOpen(false)}
               className={({ isActive }) => {
                 const active = isActive || isLibraryGroup;
-                return `flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${
-                  active
+                return `flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${active
                     ? 'text-black dark:text-white'
                     : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                }`;
+                  }`;
               }}
             >
               {({ isActive }) => {
@@ -255,18 +251,16 @@ export default function MobileBottomNav() {
                     )}
 
                     <div
-                      className={`relative px-3 py-1 rounded-full transition-all ${
-                        active
+                      className={`relative px-3 py-1 rounded-full transition-all ${active
                           ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400'
                           : ''
-                      }`}
+                        }`}
                     >
                       <Icon className={`w-4.5 h-4.5 transition-transform ${active ? 'scale-105' : ''}`} />
                       {tab.showAiDot && (
                         <span
-                          className={`absolute top-0.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-black ${
-                            isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'
-                          }`}
+                          className={`absolute top-0.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-black ${isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'
+                            }`}
                         />
                       )}
                       {tab.showLiveDot && (
@@ -278,11 +272,10 @@ export default function MobileBottomNav() {
                     </div>
 
                     <span
-                      className={`text-[10px] leading-none tracking-tight ${
-                        active
+                      className={`text-[10px] leading-none tracking-tight ${active
                           ? 'font-extrabold text-gray-950 dark:text-white'
                           : 'font-semibold text-gray-500 dark:text-gray-400'
-                      }`}
+                        }`}
                     >
                       {tab.label}
                     </span>
@@ -297,21 +290,19 @@ export default function MobileBottomNav() {
         <button
           type="button"
           onClick={() => setMoreOpen((prev) => !prev)}
-          className={`flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none cursor-pointer outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${
-            moreOpen || isMoreActive
+          className={`flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none cursor-pointer outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${moreOpen || isMoreActive
               ? 'text-black dark:text-white'
               : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-          }`}
+            }`}
         >
           {(moreOpen || isMoreActive) && (
             <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-indigo-600 dark:bg-indigo-400 rounded-b-full" />
           )}
           <div
-            className={`px-3 py-1 rounded-full transition-all ${
-              moreOpen || isMoreActive
+            className={`px-3 py-1 rounded-full transition-all ${moreOpen || isMoreActive
                 ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400'
                 : ''
-            }`}
+              }`}
           >
             {moreOpen ? (
               <X className="w-4.5 h-4.5" />
@@ -320,11 +311,10 @@ export default function MobileBottomNav() {
             )}
           </div>
           <span
-            className={`text-[10px] leading-none tracking-tight ${
-              moreOpen || isMoreActive
+            className={`text-[10px] leading-none tracking-tight ${moreOpen || isMoreActive
                 ? 'font-extrabold text-gray-950 dark:text-white'
                 : 'font-semibold text-gray-500 dark:text-gray-400'
-            }`}
+              }`}
           >
             More
           </span>

@@ -19,6 +19,8 @@ import {
   Layers,
   Code2,
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Terminal,
   Loader2,
@@ -180,10 +182,61 @@ export default function CodingLab() {
 
   // Progress state
   const [progress, setProgress] = useState(null);
+  const [headerScrollState, setHeaderScrollState] = useState({ left: false, right: false });
 
   const containerRef = useRef(null);
+  const headerScrollRef = useRef(null);
   const consolePanelRef = useRef(null);
   const pendingAutoRunRef = useRef(false);
+
+  // Smooth mouse-wheel horizontal scroll & overflow edge indicators for top bar
+  useEffect(() => {
+    const el = headerScrollRef.current;
+    if (!el) return undefined;
+
+    const updateEdges = () => {
+      const hasLeft = el.scrollLeft > 4;
+      const hasRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+      setHeaderScrollState((prev) =>
+        prev.left === hasLeft && prev.right === hasRight
+          ? prev
+          : { left: hasLeft, right: hasRight }
+      );
+    };
+
+    const handleWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) return;
+      if (el.scrollWidth <= el.clientWidth + 2) return;
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX) && Math.abs(e.deltaY) > 0) {
+        e.preventDefault();
+        let delta = e.deltaY;
+        if (e.deltaMode === 1) delta *= 16;
+        else if (e.deltaMode === 2) delta *= el.clientWidth;
+        el.scrollLeft += delta;
+      }
+    };
+
+    updateEdges();
+    el.addEventListener('scroll', updateEdges, { passive: true });
+    el.addEventListener('wheel', handleWheel, { passive: false });
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(updateEdges)
+        : null;
+    if (ro) {
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+    window.addEventListener('resize', updateEdges);
+
+    return () => {
+      el.removeEventListener('scroll', updateEdges);
+      el.removeEventListener('wheel', handleWheel);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', updateEdges);
+    };
+  }, [mode, selectedLanguage, isFullscreen]);
 
   // Load initial problems and student progress
   useEffect(() => {
@@ -334,8 +387,8 @@ export default function CodingLab() {
       isCompile
         ? 'Compilation Error: See Diagnostics'
         : isTimeout
-        ? 'Program Terminated (10s Execution Limit)'
-        : 'Runtime Error during execution',
+          ? 'Program Terminated (10s Execution Limit)'
+          : 'Runtime Error during execution',
       {
         icon: isCompile ? '⚠️' : isTimeout ? '⏱️' : '❌',
       }
@@ -359,8 +412,8 @@ export default function CodingLab() {
           : mode === 'dsa' &&
             !customInput.trim() &&
             (currentProblem?.sampleTestCases?.[0]?.input || currentProblem?.sample_test_cases?.[0]?.input)
-          ? (currentProblem?.sampleTestCases?.[0]?.input || currentProblem?.sample_test_cases?.[0]?.input)
-          : undefined;
+            ? (currentProblem?.sampleTestCases?.[0]?.input || currentProblem?.sample_test_cases?.[0]?.input)
+            : undefined;
       consolePanelRef.current.startExecution(stdinArg);
     }
   };
@@ -427,8 +480,7 @@ export default function CodingLab() {
         } else {
           setError(submission.stderr || compileOut || '');
           toast.error(
-            `${submission.status}: ${submission.passedTests ?? submission.test_cases_passed ?? 0}/${
-              submission.totalTests ?? submission.total_test_cases ?? 0
+            `${submission.status}: ${submission.passedTests ?? submission.test_cases_passed ?? 0}/${submission.totalTests ?? submission.total_test_cases ?? 0
             } passed`
           );
         }
@@ -451,7 +503,7 @@ export default function CodingLab() {
       if (res.data?.success) {
         setProgress(res.data.data.progress || res.data.data);
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   // Reset code to starter template
@@ -460,11 +512,11 @@ export default function CodingLab() {
       const starter =
         mode === 'dsa'
           ? currentProblem?.starterTemplates?.[selectedLanguage] ||
-            currentProblem?.starter_templates?.[selectedLanguage] ||
-            PLAYGROUND_STARTERS[selectedLanguage]
+          currentProblem?.starter_templates?.[selectedLanguage] ||
+          PLAYGROUND_STARTERS[selectedLanguage]
           : mode === 'learn'
-          ? activeLesson?.exampleCode || PLAYGROUND_STARTERS[selectedLanguage]
-          : PLAYGROUND_STARTERS[selectedLanguage];
+            ? activeLesson?.exampleCode || PLAYGROUND_STARTERS[selectedLanguage]
+            : PLAYGROUND_STARTERS[selectedLanguage];
       setCode(starter || '');
       if (mode === 'playground') {
         localStorage.removeItem(`sankalp_draft_playground_${selectedLanguage}`);
@@ -526,7 +578,7 @@ export default function CodingLab() {
         language: selectedLanguage,
         code,
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   // Focus and select filename input when Save modal opens
@@ -593,8 +645,8 @@ export default function CodingLab() {
         mode === 'learn' && activeLesson?.title
           ? activeLesson.title
           : mode === 'dsa' && currentProblem?.title
-          ? currentProblem.title
-          : `${selectedLanguage.toUpperCase()} Snippet`;
+            ? currentProblem.title
+            : `${selectedLanguage.toUpperCase()} Snippet`;
 
       const res = await codingApi.shareCode({
         language: selectedLanguage,
@@ -751,8 +803,8 @@ export default function CodingLab() {
       setCode(prog.starterCode);
     }
     const topicSuffix = prog?.title
-      ? ` — ${prog.title}`
-      : ' — Explain Concept Simply (Zero-Code Beginner)';
+      ? `  ${prog.title}`
+      : '  Explain Concept Simply (Zero-Code Beginner)';
     setAiLessonContextTitle(
       `${currentLessonTrack?.label || selectedLanguage} Lesson: ${activeLesson?.title || ''}${topicSuffix}`
     );
@@ -768,255 +820,279 @@ export default function CodingLab() {
   return (
     <div
       ref={containerRef}
-      className={`w-full h-full flex flex-col overflow-hidden font-sans select-none bg-slate-50 dark:bg-black text-gray-900 dark:text-neutral-100 ${
-        isFullscreen ? 'fixed inset-0 z-50 p-2 sm:p-3 bg-slate-50 dark:bg-black' : 'p-2 sm:p-3'
-      }`}
+      className={`w-full h-full flex flex-col overflow-hidden font-sans select-none bg-[#F6F7FB] dark:bg-[#050507] text-gray-900 dark:text-neutral-100 ${isFullscreen ? 'fixed inset-0 z-50 p-1.5 sm:p-2 bg-[#F6F7FB] dark:bg-[#050507]' : 'p-1.5 sm:p-2'
+        }`}
     >
       {/* ============================================================ */}
-      {/* TOP HEADER & ACTION CONTROLS (Single-Line Responsive Bar)    */}
+      {/* TOP HEADER & ACTION CONTROLS (Compact Minimal Bar)           */}
       {/* ============================================================ */}
-      <div className="w-full mb-2.5 shrink-0 @container">
-        <header className="bg-white dark:bg-[#0e0e0e] border border-gray-200 dark:border-neutral-800/80 rounded-2xl px-2 py-1.5 @[1120px]:px-3 @[1120px]:py-2 flex items-center justify-between gap-1.5 @[1120px]:gap-2 shadow-xs dark:shadow-xl overflow-x-auto no-scrollbar">
-          {/* Left: Mode toggle, Problem/Lesson Selector, Language Selector, AI Mentor */}
-          <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
-            {/* Mode Switcher: Playground | Lessons | DSA */}
-            <div className="flex items-center bg-gray-100 dark:bg-[#181818] p-0.5 rounded-xl border border-gray-200 dark:border-neutral-800 text-xs shrink-0">
-              <button
-                type="button"
-                onClick={() => setMode('playground')}
-                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                  mode === 'playground'
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                <Terminal className="w-3.5 h-3.5 shrink-0" />
-                <span>Playground</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('learn');
-                  setMobileWorkspaceTab('panel');
-                }}
-                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                  mode === 'learn'
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                <span>Lessons</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('dsa');
-                  setMobileWorkspaceTab('panel');
-                }}
-                className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
-                  mode === 'dsa'
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  DSA<span className="hidden @[1120px]:inline"> Lab</span>
-                </span>
-              </button>
-            </div>
-
-            {/* Lesson Quick Selector (in Learn Mode) */}
-            {mode === 'learn' && (
-              <button
-                type="button"
-                onClick={() => setIsLessonListOpen(true)}
-                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
-                  {activeLesson ? `${activeLesson.number}. ${activeLesson.title}` : 'Browse Lessons'}
-                </span>
-                <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
-              </button>
-            )}
-
-            {/* Problem Selector (in DSA Mode) */}
-            {mode === 'dsa' && (
-              <button
-                type="button"
-                onClick={() => setIsProblemListOpen(true)}
-                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
-                  {currentProblem ? currentProblem.title : 'Select Problem'}
-                </span>
-                <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
-              </button>
-            )}
-
-            {/* Language Selector Dropdown */}
-            <div className="relative shrink-0">
-              <select
-                value={selectedLanguage}
-                onChange={(e) => {
-                  const newLang = e.target.value;
-                  setSelectedLanguage(newLang);
-                  localStorage.setItem('sankalp_coding_last_lang', newLang);
-                }}
-                className="appearance-none max-w-[115px] @[1120px]:max-w-none truncate bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 rounded-xl pl-2 pr-5 @[1120px]:pl-2.5 @[1120px]:pr-6 py-1.5 text-xs text-gray-800 dark:text-neutral-200 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer transition-all shadow-2xs"
-              >
-                {LANGUAGES.map((lang) => (
-                  <option key={lang.id} value={lang.id} className="bg-white text-gray-900 dark:bg-neutral-900 dark:text-white">
-                    {lang.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 absolute right-1.5 @[1120px]:right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            {/* Playground & Learning AI Mentor Pill */}
-            {(mode === 'playground' || mode === 'learn') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAiLessonContextTitle(
-                    mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null
-                  );
-                  setIsAiModalOpen(true);
-                }}
-                title="Open AI Coding Mentor"
-                className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-700/50 text-xs text-indigo-700 dark:text-indigo-300 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-                <span className="@[1200px]:hidden">AI Mentor</span>
-                <span className="hidden @[1200px]:inline">AI Coding Mentor</span>
-              </button>
-            )}
-          </div>
-
-          {/* Right: Actions (Streak, Reset, Save, Share QR, Saved, Fullscreen, Terminal, Run, Submit) */}
-          <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
-            {/* Compact Coding Streak & Stats Pill */}
+      <div className="w-full mb-1.5 shrink-0 @container">
+        <div className="relative bg-white/95 dark:bg-[#0b0d12]/95 border border-gray-200/85 dark:border-neutral-800/90 rounded-xl shadow-2xs overflow-hidden">
+          {headerScrollState.left && (
             <button
               type="button"
-              onClick={() => setIsStatsOpen(true)}
-              title={`Streak: ${currentStreak} days • Solved: ${solvedCount} (View Coding Stats)`}
-              className="px-2 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-xs text-gray-700 dark:text-neutral-300 font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs shrink-0 cursor-pointer"
+              onClick={() => headerScrollRef.current?.scrollBy({ left: -240, behavior: 'smooth' })}
+              className="hidden sm:flex absolute left-1 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full items-center justify-center bg-white/95 dark:bg-neutral-900/95 border border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-gray-200 shadow-sm hover:scale-105 transition-all cursor-pointer"
+              aria-label="Scroll controls left"
             >
-              <Flame className="w-3.5 h-3.5 text-orange-500 dark:text-orange-400 shrink-0" />
-              <span className="font-mono font-semibold text-gray-900 dark:text-white">{currentStreak}</span>
-              <span className="hidden @[1280px]:inline text-gray-500 dark:text-neutral-500">streak •</span>
-              <span className="hidden @[1280px]:inline text-emerald-600 dark:text-emerald-400 font-mono">{solvedCount} solved</span>
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
+          )}
 
-            {/* Reset Code */}
-            <button
-              type="button"
-              onClick={handleResetCode}
-              title="Reset code to default template"
-              className="h-[30px] w-[30px] flex items-center justify-center rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors shadow-2xs shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-
-            {/* Save Code as TXT/PDF File to Computer */}
-            <button
-              type="button"
-              onClick={handleOpenSaveModal}
-              title="Save code to your computer (Ctrl + S)"
-              className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-indigo-300 dark:border-neutral-800 dark:hover:border-indigo-700 text-gray-700 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400 text-xs font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-              <span>Save</span>
-            </button>
-
-            {/* Share Code via 2-Minute QR (Panel -> Student Phone) */}
-            <button
-              type="button"
-              onClick={() => handleOpenShareModal()}
-              title="Generate 2-minute QR code to share directly to students' phones"
-              className="px-2 @[1120px]:px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center gap-1 @[1120px]:gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Share<span className="hidden @[1120px]:inline"> QR</span>
-              </span>
-            </button>
-
-            {/* Fullscreen Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleFullscreen}
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-              className="h-[30px] w-[30px] items-center justify-center rounded-xl bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors hidden sm:flex shadow-2xs shrink-0 cursor-pointer"
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-            </button>
-
-            {/* Toggle Terminal Visibility Button */}
-            <button
-              type="button"
-              onClick={() => setIsTerminalVisible(!isTerminalVisible)}
-              title={isTerminalVisible ? 'Hide Terminal (Maximize Editor Space)' : 'Show Terminal Output'}
-              className={`px-2 @[1120px]:px-2.5 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-2xs whitespace-nowrap shrink-0 cursor-pointer ${
-                isTerminalVisible
-                  ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400 font-bold'
-                  : 'bg-white hover:bg-gray-50 dark:bg-[#141414] dark:hover:bg-[#1a1a1a] border-gray-200 hover:border-gray-300 dark:border-neutral-800 dark:hover:border-neutral-700 text-gray-700 dark:text-neutral-300'
+          <header
+            ref={headerScrollRef}
+            className="overflow-x-auto no-scrollbar w-full touch-pan-x"
+          >
+            <div
+              className={`min-w-full w-max py-1 flex items-center justify-between gap-1.5 ${
+                headerScrollState.left || headerScrollState.right
+                  ? 'px-1.5 sm:px-8'
+                  : 'px-1.5 sm:px-2'
               }`}
             >
-              <Terminal className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" />
-              <span className="hidden @[1120px]:inline">Terminal</span>
-              {error ? (
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
-              ) : output ? (
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              ) : null}
-            </button>
+              {/* Left: Mode toggle, Problem/Lesson Selector, Language Selector, AI Mentor */}
+              <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
+                {/* Mode Switcher: Playground | Lessons | DSA */}
+                <div className="flex items-center bg-gray-100 dark:bg-[#14161e] p-0.5 rounded-lg border border-gray-200/80 dark:border-neutral-800 text-[11px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setMode('playground')}
+                    className={`px-2 py-1 rounded-md font-semibold flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer ${mode === 'playground'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                      }`}
+                  >
+                    <Terminal className="w-3 h-3 shrink-0" />
+                    <span>Playground</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('learn');
+                      setMobileWorkspaceTab('panel');
+                    }}
+                    className={`px-2 py-1 rounded-md font-semibold flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer ${mode === 'learn'
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                      }`}
+                  >
+                    <BookOpen className="w-3 h-3 shrink-0" />
+                    <span>Lessons</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('dsa');
+                      setMobileWorkspaceTab('panel');
+                    }}
+                    className={`px-2 py-1 rounded-md font-semibold flex items-center gap-1 transition-all whitespace-nowrap cursor-pointer ${mode === 'dsa'
+                        ? 'bg-indigo-600 text-white shadow-2xs'
+                        : 'text-gray-600 dark:text-neutral-400 hover:text-gray-900 dark:hover:text-white'
+                      }`}
+                  >
+                    <Award className="w-3 h-3 shrink-0" />
+                    <span>
+                      DSA<span className="hidden @[1120px]:inline"> Lab</span>
+                    </span>
+                  </button>
+                </div>
 
-            {/* Run Code Button */}
+                {/* Lesson Quick Selector (in Learn Mode) */}
+                {mode === 'learn' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsLessonListOpen(true)}
+                    className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-[11px] text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <BookOpen className="w-3 h-3 text-emerald-500 shrink-0" />
+                    <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
+                      {activeLesson ? `${activeLesson.number}. ${activeLesson.title}` : 'Browse Lessons'}
+                    </span>
+                    <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
+                  </button>
+                )}
+
+                {/* Problem Selector (in DSA Mode) */}
+                {mode === 'dsa' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsProblemListOpen(true)}
+                    className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-[11px] text-gray-800 dark:text-neutral-200 font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <BookOpen className="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                    <span className="max-w-[95px] @[1120px]:max-w-[140px] @[1280px]:max-w-[180px] truncate">
+                      {currentProblem ? currentProblem.title : 'Select Problem'}
+                    </span>
+                    <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 shrink-0" />
+                  </button>
+                )}
+
+                {/* Language Selector Dropdown */}
+                <div className="relative shrink-0">
+                  <select
+                    value={selectedLanguage}
+                    onChange={(e) => {
+                      const newLang = e.target.value;
+                      setSelectedLanguage(newLang);
+                      localStorage.setItem('sankalp_coding_last_lang', newLang);
+                    }}
+                    className="appearance-none max-w-[115px] @[1120px]:max-w-none truncate bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 rounded-lg pl-2 pr-5 py-1 text-[11px] text-gray-800 dark:text-neutral-200 font-medium focus:outline-none focus:border-indigo-500 cursor-pointer transition-colors"
+                  >
+                    {LANGUAGES.map((lang) => (
+                      <option key={lang.id} value={lang.id} className="bg-white text-gray-900 dark:bg-neutral-900 dark:text-white">
+                        {lang.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3 h-3 text-gray-400 dark:text-neutral-500 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+
+                {/* Playground & Learning AI Mentor Pill */}
+                {(mode === 'playground' || mode === 'learn') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAiLessonContextTitle(
+                        mode === 'learn' && activeLesson ? `${currentLessonTrack?.label} - ${activeLesson.title}` : null
+                      );
+                      setIsAiModalOpen(true);
+                    }}
+                    title="Open AI Coding Mentor"
+                    className="px-2 py-1 rounded-lg bg-indigo-50/90 hover:bg-indigo-100 dark:bg-indigo-950/45 dark:hover:bg-indigo-900/50 border border-indigo-200/80 dark:border-indigo-700/50 text-[11px] text-indigo-700 dark:text-indigo-300 font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                    <span>AI Mentor</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Right: Actions (Streak, Reset, Save, Share QR, Fullscreen, Terminal, Run, Submit) */}
+              <div className="flex items-center gap-1 @[1120px]:gap-1.5 flex-nowrap shrink-0">
+                {/* Compact Coding Streak & Stats Pill */}
+                <button
+                  type="button"
+                  onClick={() => setIsStatsOpen(true)}
+                  title={`Streak: ${currentStreak} days • Solved: ${solvedCount} (View Coding Stats)`}
+                  className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-[11px] text-gray-700 dark:text-neutral-300 font-medium flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
+                >
+                  <Flame className="w-3 h-3 text-orange-500 dark:text-orange-400 shrink-0" />
+                  <span className="font-mono font-bold text-gray-900 dark:text-white">{currentStreak}</span>
+                  <span className="hidden @[1280px]:inline text-emerald-600 dark:text-emerald-400 font-mono">· {solvedCount}</span>
+                </button>
+
+                <div className="hidden @[1120px]:block w-px h-3.5 bg-gray-200 dark:bg-neutral-800 shrink-0" />
+
+                {/* Reset Code */}
+                <button
+                  type="button"
+                  onClick={handleResetCode}
+                  title="Reset code to default template"
+                  className="h-[26px] w-[26px] flex items-center justify-center rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                </button>
+
+                {/* Save Code as TXT/PDF File to Computer */}
+                <button
+                  type="button"
+                  onClick={handleOpenSaveModal}
+                  title="Save code to your computer (Ctrl + S)"
+                  className="px-2 py-1 rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-gray-700 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400 text-[11px] font-medium flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Save className="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                  <span>Save</span>
+                </button>
+
+                {/* Share Code via 2-Minute QR */}
+                <button
+                  type="button"
+                  onClick={() => handleOpenShareModal()}
+                  title="Generate 2-minute QR code to share directly to students' phones"
+                  className="px-2 py-1 rounded-lg bg-indigo-50/90 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/60 border border-indigo-200/80 dark:border-indigo-800/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <QrCode className="w-3 h-3 shrink-0" />
+                  <span>Share</span>
+                </button>
+
+                {/* Fullscreen Toggle */}
+                <button
+                  type="button"
+                  onClick={handleToggleFullscreen}
+                  title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                  className="h-[26px] w-[26px] items-center justify-center rounded-lg bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border border-gray-200/85 dark:border-neutral-800 text-gray-500 hover:text-gray-900 dark:text-neutral-400 dark:hover:text-white transition-colors hidden sm:flex shrink-0 cursor-pointer"
+                >
+                  {isFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                </button>
+
+                <div className="hidden @[1120px]:block w-px h-3.5 bg-gray-200 dark:bg-neutral-800 shrink-0" />
+
+                {/* Toggle Terminal Visibility Button */}
+                <button
+                  type="button"
+                  onClick={() => setIsTerminalVisible(!isTerminalVisible)}
+                  title={isTerminalVisible ? 'Hide Terminal (Maximize Editor Space)' : 'Show Terminal Output'}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${isTerminalVisible
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800 text-indigo-600 dark:text-indigo-300 font-semibold'
+                      : 'bg-gray-50 hover:bg-gray-100 dark:bg-[#13151c] dark:hover:bg-[#191c25] border-gray-200/85 dark:border-neutral-800 text-gray-700 dark:text-neutral-300'
+                    }`}
+                >
+                  <Terminal className="w-3 h-3 text-indigo-500 dark:text-indigo-400 shrink-0" />
+                  <span className="hidden @[1120px]:inline">Terminal</span>
+                  {error ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />
+                  ) : output ? (
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                  ) : null}
+                </button>
+
+                {/* Run Code Button */}
+                <button
+                  type="button"
+                  onClick={handleRunCode}
+                  disabled={isRunning || isSubmitting}
+                  title="Run Code (Ctrl + Enter)"
+                  className="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 dark:bg-[#1b1f29] dark:hover:bg-[#252a38] border border-transparent dark:border-neutral-700/80 disabled:opacity-50 text-white font-semibold text-[11px] flex items-center gap-1 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {isRunning ? (
+                    <Loader2 className="w-3 h-3 animate-spin text-gray-300 dark:text-neutral-300" />
+                  ) : (
+                    <Play className="w-3 h-3 text-emerald-400 fill-emerald-400" />
+                  )}
+                  <span>{isRunning ? 'Running...' : 'Run'}</span>
+                </button>
+
+                {/* Submit Solution Button (Only in DSA mode) */}
+                {mode === 'dsa' && (
+                  <button
+                    type="button"
+                    onClick={handleSubmitSolution}
+                    disabled={isRunning || isSubmitting}
+                    title="Submit Solution against Hidden Test Cases (Ctrl + Shift + Enter)"
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-semibold text-[11px] flex items-center gap-1 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3 h-3" />
+                    )}
+                    <span>{isSubmitting ? 'Evaluating...' : 'Submit'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {headerScrollState.right && (
             <button
               type="button"
-              onClick={handleRunCode}
-              disabled={isRunning || isSubmitting}
-              title="Run Code (Ctrl + Enter)"
-              className="px-2.5 @[1120px]:px-3 py-1.5 rounded-xl bg-gray-900 hover:bg-gray-800 dark:bg-neutral-800 dark:hover:bg-neutral-700 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-sm whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => headerScrollRef.current?.scrollBy({ left: 240, behavior: 'smooth' })}
+              className="hidden sm:flex absolute right-1 top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-full items-center justify-center bg-white/95 dark:bg-neutral-900/95 border border-gray-200 dark:border-neutral-700 text-gray-700 dark:text-gray-200 shadow-sm hover:scale-105 transition-all cursor-pointer"
+              aria-label="Scroll controls right"
             >
-              {isRunning ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-gray-300 dark:text-neutral-300" />
-              ) : (
-                <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
-              )}
-              <span>{isRunning ? 'Running...' : 'Run'}</span>
-              <kbd className="hidden @[1280px]:inline px-1.5 py-0.5 rounded bg-gray-800 dark:bg-neutral-900 border border-gray-700 dark:border-neutral-700 text-[10px] text-gray-300 dark:text-neutral-400 font-mono ml-0.5">
-                Ctrl+↵
-              </kbd>
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
-
-            {/* Submit Solution Button (Only in DSA mode) */}
-            {mode === 'dsa' && (
-              <button
-                type="button"
-                onClick={handleSubmitSolution}
-                disabled={isRunning || isSubmitting}
-                title="Submit Solution against Hidden Test Cases (Ctrl + Shift + Enter)"
-                className="px-2.5 @[1120px]:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1 @[1120px]:gap-1.5 transition-all shadow-md whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                )}
-                <span>{isSubmitting ? 'Evaluating...' : 'Submit'}</span>
-                <kbd className="hidden @[1280px]:inline px-1.5 py-0.5 rounded bg-emerald-700/60 border border-emerald-500/40 text-[10px] text-emerald-200 font-mono ml-0.5">
-                  ⇧+↵
-                </kbd>
-              </button>
-            )}
-          </div>
-        </header>
+          )}
+        </div>
       </div>
 
       {/* Mobile Workspace View Switcher (in Learn & DSA modes on < lg screens) */}
@@ -1025,11 +1101,10 @@ export default function CodingLab() {
           <button
             type="button"
             onClick={() => setMobileWorkspaceTab('panel')}
-            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              mobileWorkspaceTab === 'panel'
+            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${mobileWorkspaceTab === 'panel'
                 ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
                 : 'text-gray-500 dark:text-neutral-400'
-            }`}
+              }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
             <span>{mode === 'learn' ? 'Lesson & Programs' : 'Problem Details'}</span>
@@ -1037,11 +1112,10 @@ export default function CodingLab() {
           <button
             type="button"
             onClick={() => setMobileWorkspaceTab('editor')}
-            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              mobileWorkspaceTab === 'editor'
+            className={`py-1.5 px-2 rounded-lg flex items-center justify-center gap-1.5 transition-all cursor-pointer ${mobileWorkspaceTab === 'editor'
                 ? 'bg-black text-white dark:bg-white dark:text-black shadow-2xs'
                 : 'text-gray-500 dark:text-neutral-400'
-            }`}
+              }`}
           >
             <Code2 className="w-3.5 h-3.5" />
             <span>Code &amp; Terminal</span>
@@ -1052,13 +1126,12 @@ export default function CodingLab() {
       {/* ============================================================ */}
       {/* MAIN WORKSPACE: SPLIT SCREEN OR FULL IDE                     */}
       {/* ============================================================ */}
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-0 overflow-hidden">
+      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-1.5 sm:gap-2 min-h-0 overflow-hidden">
         {/* LEFT COLUMN: Learning Lessons Panel (in Learn mode) */}
         {mode === 'learn' && (
           <div
-            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${
-              mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
-            }`}
+            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
+              }`}
           >
             <LearningLessonPanel
               languageLabel={currentLessonTrack?.label}
@@ -1080,9 +1153,8 @@ export default function CodingLab() {
         {/* LEFT COLUMN: Problem Details & AI Tutor (only in DSA mode) */}
         {mode === 'dsa' && (
           <div
-            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${
-              mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
-            }`}
+            className={`lg:col-span-5 h-full flex-col min-h-0 overflow-hidden ${mobileWorkspaceTab === 'panel' ? 'flex' : 'hidden lg:flex'
+              }`}
           >
             <ProblemDetail
               problem={currentProblem}
@@ -1108,13 +1180,11 @@ export default function CodingLab() {
 
         {/* RIGHT COLUMN: Code Editor + Resizable Console Panel */}
         <div
-          className={`${
-            mode === 'dsa' || mode === 'learn' ? 'lg:col-span-7' : 'lg:col-span-12'
-          } ${
-            (mode === 'dsa' || mode === 'learn') && mobileWorkspaceTab !== 'editor'
+          className={`${mode === 'dsa' || mode === 'learn' ? 'lg:col-span-7' : 'lg:col-span-12'
+            } ${(mode === 'dsa' || mode === 'learn') && mobileWorkspaceTab !== 'editor'
               ? 'hidden lg:flex'
               : 'flex'
-          } h-full flex-col min-h-0 gap-2 overflow-hidden`}
+            } h-full flex-col min-h-0 gap-1.5 overflow-hidden`}
         >
           {/* Main Monaco Editor */}
           <div className="flex-1 min-h-[160px] overflow-hidden">
@@ -1214,7 +1284,7 @@ export default function CodingLab() {
           <form
             onSubmit={handleConfirmSaveFile}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-2xl p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
+            className="w-full max-w-md bg-white dark:bg-[#0d0f14] border border-gray-200 dark:border-neutral-800 rounded-2xl md:rounded-3xl p-5 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
           >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800">
               <div className="flex items-center gap-2.5">
@@ -1273,22 +1343,20 @@ export default function CodingLab() {
                   <button
                     type="button"
                     onClick={() => setSaveFileExt('.txt')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      saveFileExt === '.txt'
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${saveFileExt === '.txt'
                         ? 'bg-indigo-600 text-white shadow-2xs'
                         : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
-                    }`}
+                      }`}
                   >
                     .txt (Text)
                   </button>
                   <button
                     type="button"
                     onClick={() => setSaveFileExt('.pdf')}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                      saveFileExt === '.pdf'
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${saveFileExt === '.pdf'
                         ? 'bg-indigo-600 text-white shadow-2xs'
                         : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
-                    }`}
+                      }`}
                   >
                     .pdf (PDF)
                   </button>
@@ -1296,11 +1364,10 @@ export default function CodingLab() {
                     <button
                       type="button"
                       onClick={() => setSaveFileExt(getLanguageExtension(selectedLanguage))}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                        saveFileExt === getLanguageExtension(selectedLanguage)
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${saveFileExt === getLanguageExtension(selectedLanguage)
                           ? 'bg-indigo-600 text-white shadow-2xs'
                           : 'bg-gray-100 dark:bg-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-200 dark:hover:bg-neutral-700'
-                      }`}
+                        }`}
                     >
                       {getLanguageExtension(selectedLanguage)} ({selectedLanguage.toUpperCase()})
                     </button>
@@ -1353,7 +1420,7 @@ export default function CodingLab() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white dark:bg-[#111111] border border-gray-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
+            className="w-full max-w-md bg-white dark:bg-[#0d0f14] border border-gray-200 dark:border-neutral-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150"
           >
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-neutral-800">
               <div className="flex items-center gap-2.5">
@@ -1393,21 +1460,20 @@ export default function CodingLab() {
                   </span>
 
                   <div
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border ${
-                      !isSharingLoading && shareSecondsLeft === 0
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold border ${!isSharingLoading && shareSecondsLeft === 0
                         ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
                         : shareSecondsLeft <= 20 && !isSharingLoading
-                        ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 animate-pulse'
-                        : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                    }`}
+                          ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800 animate-pulse'
+                          : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                      }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
                     <span>
                       {isSharingLoading
                         ? 'Refreshing 2:00...'
                         : shareSecondsLeft === 0
-                        ? 'Expired (2:00)'
-                        : `Valid for ${formatCountdown(shareSecondsLeft)}`}
+                          ? 'Expired (2:00)'
+                          : `Valid for ${formatCountdown(shareSecondsLeft)}`}
                     </span>
                   </div>
                 </div>
@@ -1417,9 +1483,8 @@ export default function CodingLab() {
                   <img
                     src={activeShare.qrDataUrl}
                     alt={`QR code for ${activeShare.fullUrl}`}
-                    className={`w-full h-full object-contain transition-opacity ${
-                      !isSharingLoading && shareSecondsLeft === 0 ? 'opacity-20 blur-[1px]' : 'opacity-100'
-                    }`}
+                    className={`w-full h-full object-contain transition-opacity ${!isSharingLoading && shareSecondsLeft === 0 ? 'opacity-20 blur-[1px]' : 'opacity-100'
+                      }`}
                   />
 
                   {!isSharingLoading && shareSecondsLeft === 0 && (
@@ -1491,8 +1556,8 @@ export default function CodingLab() {
       {/* Playground & Learning AI Assistant Slide-over / Modal */}
       {isAiModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 dark:bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-2xl h-[80vh] bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-neutral-800 rounded-2xl flex flex-col overflow-hidden shadow-2xl">
-            <div className="p-3 bg-gray-50 dark:bg-[#121212] border-b border-gray-200 dark:border-neutral-800 flex items-center justify-between">
+          <div className="relative w-full max-w-2xl h-[80vh] bg-white dark:bg-[#0b0d12] border border-gray-200 dark:border-neutral-800 rounded-2xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-4 py-3 bg-gray-50/90 dark:bg-[#11131a] border-b border-gray-200 dark:border-neutral-800 flex items-center justify-between">
               <span className="text-xs font-semibold text-gray-900 dark:text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
                 AI Coding Assistant

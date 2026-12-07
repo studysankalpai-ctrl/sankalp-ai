@@ -113,7 +113,7 @@ export default function App() {
 
       <Suspense fallback={<PageLoader />}>
         <Routes>
-          {/* Landing Page — skipped on mobile, redirects straight to app */}
+          {/* Landing Page  skipped on mobile, redirects straight to app */}
           <Route path="/" element={<SmartLanding />} />
 
           {/* Public & In-App Legal Pages */}

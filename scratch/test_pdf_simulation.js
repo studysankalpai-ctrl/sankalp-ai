@@ -27,7 +27,7 @@ const sampleAiMessage = {
 └── Structured programming
 \`\`\`
 
-The map shows two parallel pillars — the programming mindset on the left and the C language machinery on the right. Mastery of both lets you turn a real world problem into a working C program.
+The map shows two parallel pillars  the programming mindset on the left and the C language machinery on the right. Mastery of both lets you turn a real world problem into a working C program.
 
 ---
 

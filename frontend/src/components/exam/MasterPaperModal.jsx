@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Printer,
@@ -7,15 +7,8 @@ import {
   Eye,
   EyeOff,
   Sparkles,
-  CheckCircle2,
-  AlertCircle,
-  FileCheck2,
-  Calendar,
-  Layers,
-  Award,
   ChevronDown,
   ChevronUp,
-  Bookmark,
   FileText,
   FileCode,
 } from 'lucide-react';
@@ -26,6 +19,14 @@ export default function MasterPaperModal({ paper, onClose }) {
   const [showAllSolutions, setShowAllSolutions] = useState(false);
   const [expandedSolutions, setExpandedSolutions] = useState({});
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handleEsc = (e) => {
+      if (e.key === 'Escape' && onClose) onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [onClose]);
 
   if (!paper) return null;
 
@@ -424,7 +425,7 @@ export default function MasterPaperModal({ paper, onClose }) {
     setDownloadMenuOpen(false);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     let text = `${paper.paper_title}\n`;
     text += `Course: ${paper.course_name} | Subject: ${paper.subject_name} (${paper.subject_code})\n`;
     text += `Time Allowed: ${paper.duration} | Maximum Marks: ${paper.max_marks}\n\n`;
@@ -447,61 +448,74 @@ export default function MasterPaperModal({ paper, onClose }) {
       text += `\n`;
     });
 
-    navigator.clipboard.writeText(text);
-    toast.success('Question paper copied to clipboard!');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success('Question paper copied to clipboard!');
+    } catch {
+      toast.error('Failed to copy paper text');
+    }
   };
 
   const isVisible = (qKey) => showAllSolutions || !!expandedSolutions[qKey];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-black/75 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white print:static">
-      <div className="relative w-full max-w-5xl bg-white dark:bg-gray-900 rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 flex flex-col max-h-[96vh] sm:max-h-[92vh] overflow-hidden print:max-h-none print:shadow-none print:border-none print:rounded-none">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/75 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white print:static"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-5xl bg-white dark:bg-[#0b0d12] rounded-2xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-neutral-800 flex flex-col max-h-[96vh] sm:max-h-[92vh] overflow-hidden print:max-h-none print:shadow-none print:border-none print:rounded-none"
+      >
         {/* Modal Top Actions (Hidden in Print) */}
-        <div className="flex items-center justify-between px-3 sm:px-6 py-2.5 sm:py-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-950/80 shrink-0 print:hidden flex-wrap gap-2 sm:gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
+        <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-gray-200/90 dark:border-neutral-800 bg-gray-50/95 dark:bg-[#101218] shrink-0 print:hidden flex-wrap gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shrink-0 border border-gray-200/80 dark:border-neutral-800 bg-white dark:bg-black">
               <img src="/Logo.png" alt="SANKALP" className="w-full h-full object-contain" />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white truncate">
                 {paper.paper_title}
               </h2>
-              <p className="text-[11px] text-gray-500">
-                5-Year Cross-Paper Multi-Year Synthesis • University Examination Standard
+              <p className="text-[10px] sm:text-[11px] text-gray-500 dark:text-neutral-400 truncate">
+                5-Year Multi-Year Synthesis • University Exam Format
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {/* Toggle Solutions */}
             <button
+              type="button"
               onClick={() => setShowAllSolutions(!showAllSolutions)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                 showAllSolutions
-                  ? 'bg-gray-100 border-gray-300 text-gray-900 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100'
-                  : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50'
+                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700 dark:bg-indigo-950/60 dark:border-indigo-800 dark:text-indigo-300'
+                  : 'bg-white dark:bg-[#14161e] border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-[#1b1e28]'
               }`}
-              title="Toggle answers"
+              title="Toggle all model solutions"
             >
               {showAllSolutions ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              <span>{showAllSolutions ? 'Hide Answers' : 'Reveal Model Answers'}</span>
+              <span>{showAllSolutions ? 'Hide Answers' : 'Model Answers'}</span>
             </button>
 
             {/* Direct Print / Save as PDF */}
             <button
+              type="button"
               onClick={() => handlePrintToPdf(showAllSolutions)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-gray-900 hover:bg-black dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-950 shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-gray-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-black shadow-2xs transition-colors cursor-pointer"
               title="Print or Save as Official PDF"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save PDF</span>
+              <span>Print / PDF</span>
             </button>
 
             {/* Download Dropdown */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setDownloadMenuOpen(!downloadMenuOpen)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/60 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-white dark:bg-[#14161e] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-[#1b1e28] transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Download</span>
@@ -514,40 +528,43 @@ export default function MasterPaperModal({ paper, onClose }) {
                     className="fixed inset-0 z-30"
                     onClick={() => setDownloadMenuOpen(false)}
                   />
-                  <div className="absolute right-0 top-full mt-1.5 w-60 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl p-1.5 z-40 space-y-1 text-xs animate-in fade-in">
+                  <div className="absolute right-0 top-full mt-1.5 w-60 rounded-xl bg-white dark:bg-[#12141b] border border-gray-200 dark:border-neutral-800 shadow-xl p-1.5 z-40 space-y-1 text-xs animate-in fade-in">
                     <button
+                      type="button"
                       onClick={() => handleDownloadHtml(false)}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-gray-800 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-gray-800 dark:text-neutral-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
                     >
                       <FileCode className="w-4 h-4 text-indigo-500 shrink-0" />
                       <div>
-                        <p className="font-bold">Official Exam Paper (.html)</p>
-                        <p className="text-[10px] text-gray-400">Offline printable question paper</p>
+                        <p className="font-semibold">Question Paper (.html)</p>
+                        <p className="text-[10px] text-gray-400">Offline printable paper</p>
                       </div>
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => handleDownloadHtml(true)}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-gray-800 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-gray-800 dark:text-neutral-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
                     >
                       <FileText className="w-4 h-4 text-purple-500 shrink-0" />
                       <div>
-                        <p className="font-bold">Paper + Model Solutions (.html)</p>
-                        <p className="text-[10px] text-gray-400">Complete answer key & rubrics</p>
+                        <p className="font-semibold">Paper + Solutions (.html)</p>
+                        <p className="text-[10px] text-gray-400">Complete answer key &amp; rubrics</p>
                       </div>
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => {
                         handlePrintToPdf(showAllSolutions);
                         setDownloadMenuOpen(false);
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-gray-800 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-gray-800 dark:text-neutral-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors cursor-pointer"
                     >
                       <Printer className="w-4 h-4 text-emerald-500 shrink-0" />
                       <div>
-                        <p className="font-bold">Official Printable Exam PDF</p>
-                        <p className="text-[10px] text-gray-400">Standard A4 University Question Paper</p>
+                        <p className="font-semibold">Printable Exam PDF</p>
+                        <p className="text-[10px] text-gray-400">Standard A4 question paper</p>
                       </div>
                     </button>
                   </div>
@@ -557,87 +574,90 @@ export default function MasterPaperModal({ paper, onClose }) {
 
             {/* Copy Text */}
             <button
+              type="button"
               onClick={handleCopy}
-              className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="p-1.5 rounded-lg bg-white dark:bg-[#14161e] border border-gray-200 dark:border-neutral-800 text-gray-600 dark:text-neutral-300 hover:bg-gray-100 dark:hover:bg-[#1b1e28] transition-colors cursor-pointer"
               title="Copy Paper Text"
             >
-              <Copy className="w-4 h-4" />
+              <Copy className="w-3.5 h-3.5" />
             </button>
 
             {/* Close */}
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ml-1"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+              aria-label="Close"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Scrollable Paper Container */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-10 space-y-6 sm:space-y-8 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 print:p-0 print:overflow-visible">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 bg-white dark:bg-[#0b0d12] text-gray-900 dark:text-gray-100 print:p-0 print:overflow-visible">
           {/* Official University Paper Header */}
-          <div className="text-center pb-5 sm:pb-6 border-b-2 border-gray-900 dark:border-gray-100 print:border-black space-y-1.5">
+          <div className="text-center pb-4 sm:pb-5 border-b-2 border-gray-900 dark:border-neutral-300 print:border-black space-y-1.5">
             <p className="text-[10px] sm:text-[11px] font-bold tracking-widest uppercase text-indigo-600 dark:text-indigo-400 print:text-black">
               UNIVERSITY END-SEMESTER EXAMINATION • PREPARATION BOARD
             </p>
-            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-gray-100 uppercase print:text-black">
+            <h1 className="md:font-display text-lg sm:text-2xl font-extrabold tracking-tight text-gray-950 dark:text-white uppercase print:text-black">
               {paper.paper_title}
             </h1>
-            <p className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-gray-300 print:text-black">
+            <p className="text-xs sm:text-sm font-semibold text-gray-700 dark:text-neutral-300 print:text-black">
               {paper.course_name} • {paper.semester_name}
             </p>
-            <p className="text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 font-mono print:text-black">
+            <p className="text-[11px] sm:text-xs text-gray-500 dark:text-neutral-400 font-mono print:text-black">
               Course Code: {paper.subject_code || 'N/A'} • Subject: {paper.subject_name}
             </p>
 
-            <div className="flex items-center justify-between pt-3 sm:pt-4 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-800 dark:text-gray-200 print:text-black border-t border-dashed border-gray-300 dark:border-gray-700 mt-3 sm:mt-4">
+            <div className="flex items-center justify-between pt-3 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-gray-800 dark:text-neutral-200 print:text-black border-t border-dashed border-gray-300 dark:border-neutral-700 mt-3">
               <span>Time Allowed: {paper.duration || '3 Hours'}</span>
               <span>Maximum Marks: {paper.max_marks || 70} Marks</span>
             </div>
           </div>
 
           {/* Candidate Details & Roll Number Box */}
-          <div className="border border-gray-900 dark:border-gray-100 print:border-black p-3 sm:p-3.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs bg-gray-50/50 dark:bg-gray-800/20 print:bg-transparent">
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap max-w-full">
-              <span className="font-extrabold uppercase tracking-wider text-gray-900 dark:text-gray-100 print:text-black text-[11px] sm:text-xs">
+          <div className="border border-gray-300 dark:border-neutral-700 print:border-black p-3 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs bg-gray-50/70 dark:bg-[#12141b] print:bg-transparent">
+            <div className="flex items-center gap-2 flex-wrap max-w-full">
+              <span className="font-bold uppercase tracking-wider text-gray-900 dark:text-neutral-200 print:text-black text-[11px]">
                 Candidate Roll No:
               </span>
-              <div className="inline-flex border border-gray-900 dark:border-gray-100 print:border-black bg-white dark:bg-gray-900 print:bg-transparent max-w-full overflow-x-auto">
+              <div className="inline-flex border border-gray-800 dark:border-neutral-400 print:border-black bg-white dark:bg-black/40 print:bg-transparent max-w-full overflow-x-auto">
                 {Array.from({ length: 10 }).map((_, i) => (
                   <div
                     key={i}
-                    className="w-5 h-6 border-r border-gray-900 dark:border-gray-100 print:border-black last:border-r-0"
+                    className="w-5 h-5 border-r border-gray-800 dark:border-neutral-400 print:border-black last:border-r-0"
                   />
                 ))}
               </div>
             </div>
-            <div className="flex items-center gap-3 text-gray-700 dark:text-gray-300 print:text-black font-semibold text-[11px]">
+            <div className="flex items-center gap-2.5 text-gray-600 dark:text-neutral-300 print:text-black font-semibold text-[11px]">
               <span>Paper ID: <strong>{paper.subject_code || 'EXAM'}-FINAL</strong></span>
               <span>•</span>
               <span>Max Time: <strong>{paper.duration || '3 Hours'}</strong></span>
             </div>
           </div>
 
-          {/* 5-Year Analysis Banner (Clean Monochrome / Non-AI appearance) */}
+          {/* 5-Year Analysis Banner */}
           {paper.analysis_summary && (
-            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/40 border border-gray-200 dark:border-gray-800 text-xs space-y-2 print:border print:border-gray-300">
-              <div className="flex items-center justify-between font-bold text-gray-900 dark:text-gray-100">
+            <div className="p-3.5 sm:p-4 rounded-xl bg-gray-50/90 dark:bg-[#12141b] border border-gray-200/90 dark:border-neutral-800 text-xs space-y-1.5 print:border print:border-gray-300">
+              <div className="flex items-center justify-between gap-2 font-bold text-gray-900 dark:text-white flex-wrap">
                 <span className="flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-gray-700 dark:text-gray-300" />
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
                   5-Year Cross-Paper Analysis Insights
                 </span>
                 {paper.analysis_summary.years_analyzed?.length > 0 && (
-                  <span className="bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                  <span className="bg-gray-900 dark:bg-white text-white dark:text-gray-900 px-2.5 py-0.5 rounded-full text-[10px] font-bold">
                     Years: {paper.analysis_summary.years_analyzed.join(', ')}
                   </span>
                 )}
               </div>
-              <p className="text-gray-600 dark:text-gray-300 leading-relaxed">
+              <p className="text-gray-600 dark:text-neutral-300 leading-relaxed">
                 {paper.analysis_summary.repetition_insights}
               </p>
               {paper.analysis_summary.preparation_advice && (
-                <p className="text-[11px] text-gray-800 dark:text-gray-200 font-medium">
+                <p className="text-[11px] text-gray-800 dark:text-neutral-200 font-medium">
                   <strong>Scoring Advice:</strong> {paper.analysis_summary.preparation_advice}
                 </p>
               )}
@@ -645,11 +665,11 @@ export default function MasterPaperModal({ paper, onClose }) {
           )}
 
           {/* Instructions Box */}
-          <div className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/40 text-xs space-y-1.5 print:bg-transparent print:border-black">
-            <p className="font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300 print:text-black">
+          <div className="p-3.5 rounded-xl border border-gray-200/90 dark:border-neutral-800 bg-gray-50/90 dark:bg-[#12141b] text-xs space-y-1.5 print:bg-transparent print:border-black">
+            <p className="font-bold uppercase tracking-wider text-gray-700 dark:text-neutral-300 print:text-black text-[11px]">
               General Instructions to Candidates:
             </p>
-            <ul className="list-decimal list-inside space-y-1 text-gray-600 dark:text-gray-400 print:text-black">
+            <ul className="list-decimal list-inside space-y-1 text-gray-600 dark:text-neutral-400 print:text-black">
               {(paper.instructions || []).map((ins, i) => (
                 <li key={i}>{ins}</li>
               ))}
@@ -657,26 +677,26 @@ export default function MasterPaperModal({ paper, onClose }) {
           </div>
 
           {/* Paper Sections */}
-          <div className="space-y-8">
+          <div className="space-y-6">
             {(paper.sections || []).map((section, sIdx) => (
-              <div key={sIdx} className="space-y-4">
+              <div key={sIdx} className="space-y-3">
                 {/* Section Header */}
-                <div className="pb-2 border-b-2 border-gray-800 dark:border-gray-200 flex items-center justify-between flex-wrap gap-2 print:border-black">
+                <div className="pb-2 border-b-2 border-gray-800 dark:border-neutral-300 flex items-center justify-between flex-wrap gap-2 print:border-black">
                   <div>
-                    <h3 className="text-sm sm:text-base font-extrabold uppercase tracking-tight text-gray-900 dark:text-gray-100 print:text-black">
+                    <h3 className="md:font-display text-sm sm:text-base font-extrabold uppercase tracking-tight text-gray-900 dark:text-white print:text-black">
                       {section.section_name}
                     </h3>
-                    <p className="text-xs text-gray-500 italic print:text-black">
+                    <p className="text-xs text-gray-500 dark:text-neutral-400 italic print:text-black">
                       {section.section_instructions}
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg text-xs font-bold bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 print:border-black print:bg-transparent">
+                  <span className="px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-gray-100 dark:bg-[#14161e] text-gray-800 dark:text-neutral-200 border border-gray-200 dark:border-neutral-800 print:border-black print:bg-transparent font-mono">
                     Total: {section.total_marks} Marks
                   </span>
                 </div>
 
                 {/* Section Questions List */}
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {(section.questions || []).map((q, qIdx) => {
                     const qKey = `sec-${sIdx}-q-${qIdx}`;
                     const solOpen = isVisible(qKey);
@@ -684,37 +704,37 @@ export default function MasterPaperModal({ paper, onClose }) {
                     return (
                       <div
                         key={qIdx}
-                        className="p-4 rounded-2xl bg-gray-50/60 dark:bg-gray-800/30 border border-gray-200/80 dark:border-gray-800 space-y-3 print:bg-transparent print:border-b print:border-gray-300 print:rounded-none print:px-0"
+                        className="p-3.5 sm:p-4 rounded-xl bg-gray-50/80 dark:bg-[#12141b] border border-gray-200/85 dark:border-neutral-800 space-y-2.5 print:bg-transparent print:border-b print:border-gray-300 print:rounded-none print:px-0"
                       >
-                        <div className="flex items-start justify-between gap-4">
-                          <div className="space-y-1 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-start justify-between gap-3 sm:gap-4">
+                          <div className="space-y-1.5 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-xs font-black text-indigo-600 dark:text-indigo-400 print:text-black font-mono">
                                 {q.q_num}
                               </span>
                               {q.repetition_status && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 print:border print:text-black">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/45 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 print:border print:text-black">
                                   <Sparkles className="w-2.5 h-2.5" />
                                   {q.repetition_status}
                                 </span>
                               )}
                               {q.unit && (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 print:hidden">
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 text-gray-600 dark:text-neutral-400 print:hidden">
                                   {q.unit}
                                 </span>
                               )}
                             </div>
-                            <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 leading-relaxed print:text-black">
+                            <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-neutral-100 leading-relaxed print:text-black">
                               {q.question}
                             </p>
 
                             {/* Internal Choice [OR] Question if present */}
                             {q.or_question && (
-                              <div className="pt-2 pl-4 border-l-2 border-indigo-400 dark:border-indigo-600 space-y-1">
-                                <span className="text-[11px] font-black uppercase text-indigo-600 dark:text-indigo-400 print:text-black">
-                                  [OR]
+                              <div className="pt-1.5 pl-3.5 border-l-2 border-indigo-400 dark:border-indigo-500 space-y-1 mt-1.5">
+                                <span className="text-[10px] font-black uppercase text-indigo-600 dark:text-indigo-400 print:text-black tracking-wider">
+                                  OR
                                 </span>
-                                <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 leading-relaxed print:text-black">
+                                <p className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-neutral-100 leading-relaxed print:text-black">
                                   {q.or_question}
                                 </p>
                               </div>
@@ -722,33 +742,36 @@ export default function MasterPaperModal({ paper, onClose }) {
                           </div>
 
                           <div className="text-right shrink-0">
-                            <span className="inline-block px-2 py-1 rounded-lg text-xs font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-900 print:border-black print:bg-transparent print:text-black">
+                            <span className="inline-block px-2 py-0.5 rounded-lg text-[11px] font-bold font-mono bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 print:border-black print:bg-transparent print:text-black">
                               [{q.marks} Marks]
                             </span>
                           </div>
                         </div>
 
                         {/* Model Solution & Scoring Breakdown */}
-                        <div className="pt-2">
-                          <button
-                            onClick={() => toggleSolution(qKey)}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline print:hidden"
-                          >
-                            {solOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                            <span>{solOpen ? 'Hide Model Solution' : 'View Model Solution & Marking Key'}</span>
-                          </button>
+                        {q.model_solution && (
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleSolution(qKey)}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer print:hidden"
+                            >
+                              {solOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              <span>{solOpen ? 'Hide Model Solution' : 'View Model Solution & Marking Key'}</span>
+                            </button>
 
-                          {solOpen && (
-                            <div className="mt-3 p-4 rounded-xl bg-white dark:bg-gray-900 border border-indigo-100 dark:border-indigo-900/60 shadow-xs space-y-2 print:border-none print:p-0">
-                              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                                Model University Answer & Grading Breakdown ({q.marks} Marks):
-                              </p>
-                              <div className="text-xs text-gray-800 dark:text-gray-200 leading-relaxed print:text-black">
-                                <MarkdownRenderer content={q.model_solution} />
+                            {solOpen && (
+                              <div className="mt-2.5 p-3.5 rounded-xl bg-white dark:bg-[#0b0d12] border border-indigo-200/70 dark:border-indigo-900/50 shadow-2xs space-y-1.5 print:border-none print:p-0">
+                                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                                  Model University Answer &amp; Marking Key ({q.marks} Marks):
+                                </p>
+                                <div className="text-xs text-gray-800 dark:text-neutral-200 leading-relaxed print:text-black">
+                                  <MarkdownRenderer content={q.model_solution} />
+                                </div>
                               </div>
-                            </div>
-                          )}
-                        </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -758,8 +781,8 @@ export default function MasterPaperModal({ paper, onClose }) {
           </div>
 
           {/* End of Question Paper Footer */}
-          <div className="text-center pt-8 border-t border-dashed border-gray-300 dark:border-gray-700 text-xs text-gray-400 font-mono uppercase tracking-widest print:text-black">
-            ✦✦✦ END OF QUESTION PAPER ✦✦✦
+          <div className="text-center pt-6 border-t border-dashed border-gray-300 dark:border-neutral-800 text-[11px] text-gray-400 dark:text-neutral-500 font-mono uppercase tracking-widest print:text-black">
+            &bull;&bull;&bull; END OF QUESTION PAPER &bull;&bull;&bull;
           </div>
         </div>
       </div>

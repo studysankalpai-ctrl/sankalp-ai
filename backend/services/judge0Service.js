@@ -49,14 +49,14 @@ function sanitizeHttpErrorText(raw = '', statusCode = '') {
 
 function killChildTree(child) {
   if (!child) return;
-  try { child.kill('SIGKILL'); } catch {}
+  try { child.kill('SIGKILL'); } catch { }
   if (process.platform === 'win32' && child.pid) {
     try {
       spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], {
         windowsHide: true,
         stdio: 'ignore',
       });
-    } catch {}
+    } catch { }
   }
 }
 
@@ -328,22 +328,22 @@ function runLocalPython(code, stdin = '', timeoutSec = 3.0) {
     }, timeoutMs);
 
     if (stdin) {
-      try { child.stdin.write(stdin); } catch {}
+      try { child.stdin.write(stdin); } catch { }
     }
-    try { child.stdin.end(); } catch {}
+    try { child.stdin.end(); } catch { }
 
     child.stdout.on('data', (d) => { stdout += d.toString(); });
     child.stderr.on('data', (d) => { stderr += d.toString(); });
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      try { fs.unlinkSync(tempFile); } catch {}
+      try { fs.unlinkSync(tempFile); } catch { }
       resolve({ success: false, error: err.message });
     });
 
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      try { fs.unlinkSync(tempFile); } catch {}
+      try { fs.unlinkSync(tempFile); } catch { }
       const timeSec = Number(((performance.now() - t0) / 1000).toFixed(3));
 
       if (isTimedOut) {
@@ -410,22 +410,22 @@ function runLocalNode(code, stdin = '', timeoutSec = 3.0) {
     }, timeoutMs);
 
     if (stdin) {
-      try { child.stdin.write(stdin); } catch {}
+      try { child.stdin.write(stdin); } catch { }
     }
-    try { child.stdin.end(); } catch {}
+    try { child.stdin.end(); } catch { }
 
     child.stdout.on('data', (d) => { stdout += d.toString(); });
     child.stderr.on('data', (d) => { stderr += d.toString(); });
 
     child.on('error', (err) => {
       clearTimeout(timer);
-      try { fs.unlinkSync(tempFile); } catch {}
+      try { fs.unlinkSync(tempFile); } catch { }
       resolve({ success: false, error: err.message });
     });
 
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      try { fs.unlinkSync(tempFile); } catch {}
+      try { fs.unlinkSync(tempFile); } catch { }
       const timeSec = Number(((performance.now() - t0) / 1000).toFixed(3));
 
       if (isTimedOut) {
@@ -498,7 +498,7 @@ function runLocalJava(code, stdin = '', timeoutSec = 4.0) {
     }
 
     const cleanup = () => {
-      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch { }
     };
 
     const classMatch = code.match(/\bpublic\s+class\s+([A-Za-z_]\w*)/) || code.match(/\bclass\s+([A-Za-z_]\w*)/);
@@ -562,9 +562,9 @@ function runLocalJava(code, stdin = '', timeoutSec = 4.0) {
       }, timeoutMs);
 
       if (stdin) {
-        try { runChild.stdin.write(stdin); } catch {}
+        try { runChild.stdin.write(stdin); } catch { }
       }
-      try { runChild.stdin.end(); } catch {}
+      try { runChild.stdin.end(); } catch { }
 
       runChild.stdout.on('data', (d) => { stdout += d.toString(); });
       runChild.stderr.on('data', (d) => { stderr += d.toString(); });
@@ -717,7 +717,7 @@ async function executeViaColiru({ langKey, config, source_code, stdin = '', time
 }
 
 /**
- * Compiler Explorer (Godbolt) sandbox executor — fast fallback for C, C++, and Python
+ * Compiler Explorer (Godbolt) sandbox executor  fast fallback for C, C++, and Python
  */
 async function executeViaGodbolt({ langKey, config, source_code, stdin = '', signal }) {
   const compilerId = GODBOLT_COMPILER_MAP[langKey];
@@ -964,7 +964,7 @@ async function executeCode({
           delete out.success;
           return out;
         }
-      } catch {}
+      } catch { }
     }
 
     if (langKey === 'javascript') {
@@ -975,7 +975,7 @@ async function executeCode({
           delete out.success;
           return out;
         }
-      } catch {}
+      } catch { }
     }
 
     if (langKey === 'typescript') {
@@ -986,7 +986,7 @@ async function executeCode({
           delete out.success;
           return out;
         }
-      } catch {}
+      } catch { }
     }
 
     if (langKey === 'java') {
@@ -997,7 +997,7 @@ async function executeCode({
           delete out.success;
           return out;
         }
-      } catch {}
+      } catch { }
     }
 
     const signal = masterController.signal;

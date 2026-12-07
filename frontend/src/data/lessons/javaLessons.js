@@ -8,7 +8,7 @@ export const javaLessons = [
     definition:
       'In Java, ALL code lives inside a Class (like a neat labeled folder), and our coding lab runs the class named "public class Main". Inside Main, Java starts running strictly at main() and prints with System.out.println(...).',
     analogy:
-      'Think of "public class Main" like your school notebook cover, and "public static void main" like Page 1 where reading begins! Only change lines INSIDE main — leave the outer 2 wrapper lines just as they are.',
+      'Think of "public class Main" like your school notebook cover, and "public static void main" like Page 1 where reading begins! Only change lines INSIDE main  leave the outer 2 wrapper lines just as they are.',
     whyWeNeedIt:
       'Java runs Android apps, banking servers, and enterprise backends reliably everywhere ("Write Once, Run Anywhere"). Understanding its wrapper removes 100% of beginner confusion!',
     keyPoints: [
@@ -32,7 +32,7 @@ export const javaLessons = [
     commonErrors: [
       {
         mistake: 'system.out.println("Hi");   // small s in System',
-        why: 'Java is strictly case-sensitive — System MUST begin with capital S.',
+        why: 'Java is strictly case-sensitive  System MUST begin with capital S.',
         fix: 'Write capital S: System.out.println("Hi");',
       },
       {
@@ -286,7 +286,7 @@ public class Main {
     definition:
       'Java has strict primitive types (int, double, char, boolean) plus rich String helper methods like .length(), .charAt(i), .toUpperCase(), and .equals().',
     analogy:
-      'In Java, never compare two String words with == (that checks whether they sit in the same box in memory!). Use s1.equals(s2) — like checking whether two sealed envelopes contain the exact same text inside!',
+      'In Java, never compare two String words with == (that checks whether they sit in the same box in memory!). Use s1.equals(s2)  like checking whether two sealed envelopes contain the exact same text inside!',
     whyWeNeedIt:
       'String traversal and .equals() prevent the most famous Java beginner bug ("why didn\'t s == "yes" work?!").',
     keyPoints: [
@@ -415,7 +415,7 @@ Equal? : true`,
     definition:
       'Java supports classic for/while loops, switch statements, and the cleaner enhanced for-each loop "for (int m : marks)" to walk over arrays effortlessly.',
     analogy:
-      'Enhanced for-each is like reading names off an attendance sheet top-to-bottom — zero manual row counter needed.',
+      'Enhanced for-each is like reading names off an attendance sheet top-to-bottom  zero manual row counter needed.',
     whyWeNeedIt:
       'Powers menus, factorial/prime loops, and clean array summation.',
     keyPoints: [
@@ -688,9 +688,9 @@ public class Main {
     analogy:
       '"this.name = name" simply clarifies: "save the incoming parameter \'name\' inside THIS student object\'s permanent \'name\' field!"',
     whyWeNeedIt:
-      'Everything in Java is modeled with Classes and Objects — Products, Students, Circles, Orders.',
+      'Everything in Java is modeled with Classes and Objects  Products, Students, Circles, Orders.',
     keyPoints: [
-      'Helper classes in the same file MUST NOT have "public" before "class Student" — only "public class Main" is public!',
+      'Helper classes in the same file MUST NOT have "public" before "class Student"  only "public class Main" is public!',
       'Constructor name MUST match the exact class name and has NO return type.',
     ],
     syntaxTitle: 'Java Helper Class + Main Runner',
@@ -844,7 +844,7 @@ public class Main {
       'Solves Java\'s lack of multiple class inheritance cleanly while decoupling systems.',
     keyPoints: [
       'A class "extends" another class, and "implements" an interface.',
-      'All methods inside an interface are automatically public — so implementing classes MUST write "public void ...".',
+      'All methods inside an interface are automatically public  so implementing classes MUST write "public void ...".',
     ],
     syntaxTitle: 'Interface & Extends Syntax',
     syntax: `interface Payment { void pay(double amt); }
@@ -984,11 +984,11 @@ public class Main {
     definition:
       'try { ... } wraps code that might fail at runtime (bad array index, bad number input), catch (Exception e) handles that crash politely, and finally ALWAYS runs cleanup.',
     analogy:
-      'try-catch is a trapeze safety net — if code slips inside try, it lands softly in catch instead of crashing the whole program.',
+      'try-catch is a trapeze safety net  if code slips inside try, it lands softly in catch instead of crashing the whole program.',
     whyWeNeedIt:
-      'Bad user input or missing files happen constantly in real apps — Exception Handling keeps servers alive.',
+      'Bad user input or missing files happen constantly in real apps  Exception Handling keeps servers alive.',
     keyPoints: [
-      'finally runs EVEN if no error happened — ideal for closing resources.',
+      'finally runs EVEN if no error happened  ideal for closing resources.',
       'Use throw new IllegalArgumentException("msg") to manually enforce rules like age >= 18.',
     ],
     syntaxTitle: 'Try-Catch-Finally Block',
