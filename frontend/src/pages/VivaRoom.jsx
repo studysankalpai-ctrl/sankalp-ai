@@ -507,21 +507,18 @@ export default function VivaRoom() {
       {sessionState === 'setup' && (
         <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 sm:py-6 flex justify-center items-start">
           <div className="w-full max-w-xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm dark:shadow-2xl space-y-4 my-auto">
-            {/* Header Badge & Title */}
-            <div className="text-center space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-gray-100/90 dark:bg-[#14161e] border border-gray-200/90 dark:border-neutral-800 text-gray-700 dark:text-neutral-300 text-[10px] sm:text-[11px] font-semibold tracking-wide">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-                </span>
-                <span>Oral Examination Desk</span>
+            {/* Header Avatar & Title */}
+            <div className="text-center space-y-2.5">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full overflow-hidden bg-[#0b0d12] border-2 border-sky-500/35 shadow-lg shadow-sky-500/15">
+                <img
+                  src="/mascot/owl-viva-examiner.png"
+                  alt="SANKALP AI Examiner"
+                  className="w-full h-full object-cover"
+                />
               </div>
               <h1 className="md:font-display text-lg sm:text-2xl font-extrabold text-gray-950 dark:text-white tracking-tight">
                 AI Viva-Voce Room
               </h1>
-              <p className="text-[11px] sm:text-xs text-gray-500 dark:text-neutral-400 max-w-md mx-auto leading-relaxed">
-                Real-time oral viva practice. Speak naturally — the Examiner listens, probes with cross-questions, and grades your conceptual depth.
-              </p>
             </div>
 
             {/* Subject & Semester Selector */}
@@ -769,7 +766,7 @@ export default function VivaRoom() {
       {sessionState === 'in_viva' && (
         <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#F6F7FB] dark:bg-black">
           {/* Top Status Bar */}
-          <div className="px-2.5 sm:px-5 py-2 border-b border-gray-200/85 dark:border-neutral-800/90 bg-white/95 dark:bg-[#0b0d12]/95 md:backdrop-blur-md flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
+          <div className="px-2.5 sm:px-5 py-2 border-b border-gray-200/85 dark:border-neutral-800/90 bg-white dark:bg-[#0b0d12] md:bg-white/95 md:dark:bg-[#0b0d12]/95 md:backdrop-blur-md flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
             {/* Left Status Badges */}
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
               <span className="px-2 sm:px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-[10px] sm:text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0">
@@ -941,65 +938,76 @@ export default function VivaRoom() {
                   </>
                 )}
 
-                {/* 3. The Central AI Glow Circle */}
+                {/* 3. Live Reactive Examiner Call Circle */}
                 <button
                   type="button"
                   onClick={() => (isListening ? stopListening() : startListening())}
                   disabled={loading}
-                  className={`relative w-24 h-24 sm:w-28 sm:h-28 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-xl cursor-pointer select-none active:scale-95 ${isListening
-                      ? 'bg-emerald-600 text-white ring-4 ring-emerald-300 dark:ring-emerald-400/60 shadow-[0_0_36px_rgba(16,185,129,0.45)] scale-105'
+                  className={`relative w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden flex flex-col items-center justify-center transition-all duration-300 shadow-xl cursor-pointer select-none active:scale-95 bg-[#0b0d12] ${
+                    isListening
+                      ? 'ring-4 ring-emerald-400/80 shadow-[0_0_38px_rgba(16,185,129,0.5)] scale-105'
                       : examinerSpeaking
-                        ? 'bg-indigo-600 text-white ring-4 ring-indigo-300 dark:ring-indigo-400/60 shadow-[0_0_36px_rgba(99,102,241,0.45)] scale-105'
-                        : 'bg-gray-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black ring-4 ring-gray-200/80 dark:ring-neutral-800 shadow-md'
-                    }`}
+                        ? 'ring-4 ring-indigo-400/80 shadow-[0_0_38px_rgba(99,102,241,0.5)] scale-105'
+                        : loading
+                          ? 'ring-4 ring-indigo-500/50'
+                          : 'ring-4 ring-gray-300/80 dark:ring-neutral-800 hover:ring-indigo-400/60 shadow-md'
+                  }`}
                 >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-6 h-6 animate-spin" />
-                      <span className="text-[9px] font-bold mt-1 tracking-wider uppercase opacity-80">
-                        Thinking
-                      </span>
-                    </>
-                  ) : isListening ? (
-                    <>
-                      <div className="flex items-center justify-center gap-1 h-6">
-                        <span className="w-1 bg-emerald-200 rounded-full animate-ai-bar-2" />
-                        <span className="w-1 bg-white rounded-full animate-ai-bar-4" />
-                        <Mic className="w-5 h-5 text-white animate-pulse mx-0.5" />
-                        <span className="w-1 bg-white rounded-full animate-ai-bar-3" />
-                        <span className="w-1 bg-emerald-200 rounded-full animate-ai-bar-1" />
+                  <img
+                    src={
+                      loading
+                        ? '/mascot/owl-thinking.png'
+                        : isListening
+                          ? '/mascot/owl-idea-portrait.png'
+                          : '/mascot/owl-viva-examiner.png'
+                    }
+                    alt="SANKALP AI Examiner"
+                    className={`w-full h-full object-cover transition-all duration-300 ${
+                      loading ? 'opacity-75 scale-95 animate-pulse' : 'opacity-100 scale-100'
+                    }`}
+                  />
+
+                  {/* Bottom Voice-State Overlay Scrim */}
+                  <div className="absolute inset-x-0 bottom-0 h-12 sm:h-14 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex flex-col items-center justify-end pb-2 sm:pb-2.5">
+                    {loading ? (
+                      <div className="flex items-center gap-1 text-indigo-300">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span className="text-[9px] font-bold tracking-wider uppercase">Thinking</span>
                       </div>
-                      <span className="text-[9px] font-extrabold mt-0.5 tracking-wider uppercase text-emerald-100">
-                        Listening
-                      </span>
-                    </>
-                  ) : examinerSpeaking ? (
-                    <>
-                      <div className="flex items-center justify-center gap-1 h-6">
-                        <span className="w-1 bg-indigo-200 rounded-full animate-ai-bar-1" />
-                        <span className="w-1.5 bg-white rounded-full animate-ai-bar-2" />
-                        <span className="w-1.5 bg-white rounded-full animate-ai-bar-3" />
-                        <span className="w-1.5 bg-white rounded-full animate-ai-bar-4" />
-                        <span className="w-1 bg-indigo-200 rounded-full animate-ai-bar-5" />
+                    ) : isListening ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center justify-center gap-1 h-3.5">
+                          <span className="w-1 bg-emerald-300 rounded-full animate-ai-bar-2" />
+                          <span className="w-1 bg-white rounded-full animate-ai-bar-4" />
+                          <span className="w-1 bg-white rounded-full animate-ai-bar-3" />
+                          <span className="w-1 bg-emerald-300 rounded-full animate-ai-bar-1" />
+                        </div>
+                        <span className="text-[9px] font-extrabold tracking-wider uppercase text-emerald-300">
+                          Listening
+                        </span>
                       </div>
-                      <span className="text-[9px] font-extrabold mt-0.5 tracking-wider uppercase text-indigo-100">
-                        Speaking
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-center gap-1 h-6">
-                        <span className="w-1 h-2 bg-gray-400 dark:bg-neutral-500 rounded-full" />
-                        <span className="w-1 h-3 bg-gray-300 dark:bg-neutral-400 rounded-full" />
-                        <Mic className="w-5 h-5 text-white dark:text-black mx-0.5" />
-                        <span className="w-1 h-3 bg-gray-300 dark:bg-neutral-400 rounded-full" />
-                        <span className="w-1 h-2 bg-gray-400 dark:bg-neutral-500 rounded-full" />
+                    ) : examinerSpeaking ? (
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center justify-center gap-1 h-3.5">
+                          <span className="w-1 bg-indigo-300 rounded-full animate-ai-bar-1" />
+                          <span className="w-1 bg-white rounded-full animate-ai-bar-2" />
+                          <span className="w-1 bg-white rounded-full animate-ai-bar-3" />
+                          <span className="w-1 bg-white rounded-full animate-ai-bar-4" />
+                          <span className="w-1 bg-indigo-300 rounded-full animate-ai-bar-5" />
+                        </div>
+                        <span className="text-[9px] font-extrabold tracking-wider uppercase text-indigo-300">
+                          Speaking
+                        </span>
                       </div>
-                      <span className="text-[9px] font-black mt-0.5 tracking-wider uppercase text-white dark:text-black">
-                        Tap to Speak
-                      </span>
-                    </>
-                  )}
+                    ) : (
+                      <div className="flex items-center gap-1 text-white">
+                        <Mic className="w-3 h-3 text-emerald-400" />
+                        <span className="text-[9px] font-extrabold tracking-wider uppercase">
+                          Tap Mic
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </button>
               </div>
 
@@ -1099,13 +1107,20 @@ export default function VivaRoom() {
           <div className="w-full max-w-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm dark:shadow-2xl space-y-4 my-1 sm:my-2 animate-in zoom-in-95 duration-200">
             {/* Header / Grade Badge */}
             <div className="text-center space-y-2 pb-3.5 border-b border-gray-100 dark:border-neutral-800">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl overflow-hidden bg-[#0b0d12] border border-emerald-500/35 shadow-md shadow-emerald-500/10">
-                <img
-                  src="/mascot/owl-celebrating.jpg"
-                  alt="SANKALP AI"
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              {(() => {
+                const pct = Math.round(
+                  ((finalReport.overall_score || 0) / Math.max(1, finalReport.max_possible_score || 1)) * 100
+                );
+                return (
+                  <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto select-none">
+                    <img
+                      src={pct >= 50 ? '/mascot/owl-celebrating.png' : '/mascot/owl-idea-portrait.png'}
+                      alt="SANKALP AI"
+                      className="w-full h-full object-contain drop-shadow-[0_14px_28px_rgba(16,185,129,0.22)]"
+                    />
+                  </div>
+                );
+              })()}
               <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gray-100 dark:bg-[#14161e] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-neutral-300 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider">
                 <Award className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Oral Viva Scorecard</span>

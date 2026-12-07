@@ -93,8 +93,8 @@ export default function MobileBottomNav() {
       {moreOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="fixed left-0 right-0 z-50 md:hidden bg-white dark:bg-[#0a0a0a] border-t border-gray-200 dark:border-neutral-800 rounded-t-3xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 duration-200 max-h-[78dvh] flex flex-col"
-          style={{ bottom: 'calc(3.5rem + env(safe-area-inset-bottom, 0px))' }}
+          className="fixed left-2.5 right-2.5 z-50 md:hidden bg-white dark:bg-[#0d0f15] border border-gray-200/90 dark:border-neutral-800 rounded-[28px] shadow-2xl overflow-hidden animate-in slide-in-from-bottom-6 duration-200 max-h-[75dvh] flex flex-col"
+          style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom, 0px))' }}
         >
           {/* Sheet Drag Handle */}
           <div className="pt-2.5 pb-1 flex justify-center shrink-0">
@@ -120,7 +120,7 @@ export default function MobileBottomNav() {
                   setMoreOpen(false);
                   setAcademicSheetOpen(true);
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-[10px] font-bold text-blue-700 dark:text-sky-300 cursor-pointer"
               >
                 <GraduationCap className="w-3 h-3" />
                 <span>Switch Subject</span>
@@ -147,7 +147,7 @@ export default function MobileBottomNav() {
                   to={item.path}
                   onClick={() => setMoreOpen(false)}
                   className={`flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-2xl border transition-all relative cursor-pointer ${isActive
-                      ? 'bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm'
+                      ? 'bg-gray-950 text-white dark:bg-white dark:text-black border-gray-950 dark:border-white shadow-sm'
                       : 'bg-gray-50/80 dark:bg-neutral-900/70 border-gray-200/70 dark:border-neutral-800 text-gray-700 dark:text-gray-300 active:scale-95'
                     }`}
                 >
@@ -157,7 +157,7 @@ export default function MobileBottomNav() {
                           ? 'bg-emerald-500 text-white'
                           : isActive
                             ? 'bg-white/20 dark:bg-black/15 text-white dark:text-black'
-                            : 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-sky-100 dark:bg-sky-950 text-blue-700 dark:text-sky-300'
                         }`}
                     >
                       {item.badge}
@@ -194,7 +194,7 @@ export default function MobileBottomNav() {
               {darkMode ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
               ) : (
-                <Moon className="w-3.5 h-3.5 text-indigo-500" />
+                <Moon className="w-3.5 h-3.5 text-sky-600" />
               )}
               <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
             </button>
@@ -206,7 +206,7 @@ export default function MobileBottomNav() {
                   setMoreOpen(false);
                   promptInstall();
                 }}
-                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 text-white text-[11px] font-bold shadow-xs cursor-pointer"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white text-[11px] font-bold shadow-xs cursor-pointer"
               >
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>Install App</span>
@@ -216,110 +216,102 @@ export default function MobileBottomNav() {
         </div>
       )}
 
-      {/* ===== Fixed Bottom Navigation Bar (Mobile Only) ===== */}
-      <nav
-        aria-label="Mobile Bottom Navigation"
-        className="fixed bottom-0 left-0 right-0 z-50 md:hidden bg-white/95 dark:bg-black/95 backdrop-blur-md border-t border-gray-200 dark:border-neutral-800 flex items-stretch shadow-[0_-4px_20px_rgba(0,0,0,0.06)] dark:shadow-[0_-4px_24px_rgba(0,0,0,0.6)]"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      {/* ===== Floating Capsule Bottom Navigation Bar (Mobile Only) ===== */}
+      <div
+        aria-label="Mobile Bottom Navigation Dock"
+        className="fixed bottom-0 left-0 right-0 z-50 md:hidden pointer-events-none px-3 pt-2 bg-gradient-to-t from-[#F7F8FC] via-[#F7F8FC]/85 to-transparent dark:from-black dark:via-black/85"
+        style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        {PRIMARY_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const isLibraryGroup =
-            tab.path === '/library' &&
-            (location.pathname.startsWith('/library') || location.pathname.startsWith('/pdf/'));
-
-          return (
-            <NavLink
-              key={tab.path}
-              to={tab.path}
-              onClick={() => setMoreOpen(false)}
-              className={({ isActive }) => {
-                const active = isActive || isLibraryGroup;
-                return `flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${active
-                    ? 'text-black dark:text-white'
-                    : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-                  }`;
-              }}
-            >
-              {({ isActive }) => {
-                const active = isActive || isLibraryGroup;
-                return (
-                  <>
-                    {/* Top active pill bar */}
-                    {active && (
-                      <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-indigo-600 dark:bg-indigo-400 rounded-b-full" />
-                    )}
-
-                    <div
-                      className={`relative px-3 py-1 rounded-full transition-all ${active
-                          ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400'
-                          : ''
-                        }`}
-                    >
-                      <Icon className={`w-4.5 h-4.5 transition-transform ${active ? 'scale-105' : ''}`} />
-                      {tab.showAiDot && (
-                        <span
-                          className={`absolute top-0.5 right-1.5 w-2 h-2 rounded-full ring-2 ring-white dark:ring-black ${isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'
-                            }`}
-                        />
-                      )}
-                      {tab.showLiveDot && (
-                        <span className="absolute top-0.5 right-1.5 flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500 ring-2 ring-white dark:ring-black" />
-                        </span>
-                      )}
-                    </div>
-
-                    <span
-                      className={`text-[10px] leading-none tracking-tight ${active
-                          ? 'font-extrabold text-gray-950 dark:text-white'
-                          : 'font-semibold text-gray-500 dark:text-gray-400'
-                        }`}
-                    >
-                      {tab.label}
-                    </span>
-                  </>
-                );
-              }}
-            </NavLink>
-          );
-        })}
-
-        {/* More Tab */}
-        <button
-          type="button"
-          onClick={() => setMoreOpen((prev) => !prev)}
-          className={`flex-1 flex flex-col items-center justify-center gap-1 h-14 transition-all relative select-none cursor-pointer outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] ${moreOpen || isMoreActive
-              ? 'text-black dark:text-white'
-              : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
-            }`}
+        <nav
+          aria-label="Mobile Bottom Navigation"
+          className="pointer-events-auto mx-auto max-w-md rounded-[26px] p-1.5 bg-white dark:bg-[#0d0f15] border border-gray-200/90 dark:border-neutral-800/90 shadow-[0_8px_28px_rgba(15,23,42,0.12)] dark:shadow-[0_12px_34px_rgba(0,0,0,0.85)] grid grid-cols-5 items-center gap-1"
         >
-          {(moreOpen || isMoreActive) && (
-            <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-indigo-600 dark:bg-indigo-400 rounded-b-full" />
-          )}
-          <div
-            className={`px-3 py-1 rounded-full transition-all ${moreOpen || isMoreActive
-                ? 'bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400'
-                : ''
+          {PRIMARY_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isLibraryGroup =
+              tab.path === '/library' &&
+              (location.pathname.startsWith('/library') || location.pathname.startsWith('/pdf/'));
+
+            return (
+              <NavLink
+                key={tab.path}
+                to={tab.path}
+                onClick={() => setMoreOpen(false)}
+                className={({ isActive }) => {
+                  const active = isActive || isLibraryGroup;
+                  return `flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-[20px] transition-all duration-200 relative select-none outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] active:scale-95 ${active
+                      ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950 shadow-sm'
+                      : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-white/[0.06] hover:text-gray-900 dark:hover:text-white'
+                    }`;
+                }}
+              >
+                {({ isActive }) => {
+                  const active = isActive || isLibraryGroup;
+                  return (
+                    <>
+                      <div className="relative inline-flex items-center justify-center w-6 h-5">
+                        <Icon className={`w-[18px] h-[18px] transition-transform duration-200 ${active ? 'scale-105' : ''}`} />
+                        {tab.showAiDot && (
+                          <span
+                            className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ${
+                              active ? 'ring-gray-950 dark:ring-white' : 'ring-white dark:ring-[#0d0f15]'
+                            } ${isAiConnected ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                          />
+                        )}
+                        {tab.showLiveDot && (
+                          <span className="absolute -top-0.5 -right-0.5 flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                            <span
+                              className={`relative inline-flex rounded-full h-2 w-2 bg-emerald-500 ring-2 ${
+                                active ? 'ring-gray-950 dark:ring-white' : 'ring-white dark:ring-[#0d0f15]'
+                              }`}
+                            />
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className={`text-[9.5px] leading-none tracking-tight ${active
+                            ? 'font-extrabold'
+                            : 'font-semibold opacity-90'
+                          }`}
+                      >
+                        {tab.label}
+                      </span>
+                    </>
+                  );
+                }}
+              </NavLink>
+            );
+          })}
+
+          {/* More Tab */}
+          <button
+            type="button"
+            onClick={() => setMoreOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-[20px] transition-all duration-200 relative select-none cursor-pointer outline-none focus:outline-none focus-visible:outline-none [-webkit-tap-highlight-color:transparent] active:scale-95 ${moreOpen || isMoreActive
+                ? 'bg-gray-950 text-white dark:bg-white dark:text-gray-950 shadow-sm'
+                : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100/80 dark:hover:bg-white/[0.06] hover:text-gray-900 dark:hover:text-white'
               }`}
           >
-            {moreOpen ? (
-              <X className="w-4.5 h-4.5" />
-            ) : (
-              <MoreHorizontal className="w-4.5 h-4.5" />
-            )}
-          </div>
-          <span
-            className={`text-[10px] leading-none tracking-tight ${moreOpen || isMoreActive
-                ? 'font-extrabold text-gray-950 dark:text-white'
-                : 'font-semibold text-gray-500 dark:text-gray-400'
-              }`}
-          >
-            More
-          </span>
-        </button>
-      </nav>
+            <div className="inline-flex items-center justify-center w-6 h-5">
+              {moreOpen ? (
+                <X className="w-[18px] h-[18px]" />
+              ) : (
+                <MoreHorizontal className="w-[18px] h-[18px]" />
+              )}
+            </div>
+            <span
+              className={`text-[9.5px] leading-none tracking-tight ${moreOpen || isMoreActive
+                  ? 'font-extrabold'
+                  : 'font-semibold opacity-90'
+                }`}
+            >
+              More
+            </span>
+          </button>
+        </nav>
+      </div>
     </>
   );
 }

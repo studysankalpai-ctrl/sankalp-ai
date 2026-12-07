@@ -20,7 +20,6 @@ import {
   PenTool,
   Calendar,
   Bookmark,
-  ChevronDown,
   Layers,
 } from 'lucide-react';
 import { publicApi } from '../lib/api';
@@ -38,10 +37,10 @@ const HERO_SLIDES = [
     to: '/viva',
     icon: Mic,
     cardClass:
-      'bg-gradient-to-br from-[#0f172a] via-[#131a2e] to-[#064e3b] border-emerald-500/30 text-white',
-    glowClass: 'bg-emerald-500/20',
-    badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
-    ctaClass: 'bg-white text-black hover:bg-emerald-50',
+      'bg-gradient-to-br from-sky-500 via-blue-600 to-cyan-600 dark:from-[#0c1d36] dark:via-[#0f294d] dark:to-[#081529] border-sky-300/60 dark:border-sky-500/35 text-white shadow-blue-500/20 dark:shadow-black/40',
+    glowClass: 'bg-white/25 dark:bg-sky-400/25',
+    badgeClass: 'bg-white/15 dark:bg-sky-500/20 text-white dark:text-sky-200 border-white/25 dark:border-sky-400/30',
+    ctaClass: 'bg-white text-blue-700 hover:bg-sky-50 dark:text-gray-950',
   },
   {
     id: 'mentor',
@@ -52,10 +51,10 @@ const HERO_SLIDES = [
     to: '/mentor',
     icon: Bot,
     cardClass:
-      'bg-gradient-to-br from-[#0c0a1d] via-[#1e1b4b] to-[#312e81] border-indigo-400/30 text-white',
-    glowClass: 'bg-indigo-500/25',
-    badgeClass: 'bg-indigo-500/25 text-indigo-200 border-indigo-400/30',
-    ctaClass: 'bg-white text-black hover:bg-indigo-50',
+      'bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-700 dark:from-[#08221e] dark:via-[#0b2a24] dark:to-[#081316] border-teal-300/50 dark:border-emerald-500/30 text-white shadow-teal-500/20 dark:shadow-black/40',
+    glowClass: 'bg-white/25 dark:bg-emerald-400/20',
+    badgeClass: 'bg-white/15 dark:bg-emerald-500/20 text-white dark:text-emerald-200 border-white/25 dark:border-emerald-400/30',
+    ctaClass: 'bg-white text-teal-800 hover:bg-teal-50 dark:text-gray-950',
   },
   {
     id: 'coding',
@@ -66,10 +65,10 @@ const HERO_SLIDES = [
     to: '/coding-lab',
     icon: Terminal,
     cardClass:
-      'bg-gradient-to-br from-[#052e16] via-[#064e3b] to-[#0a0a0a] border-emerald-400/30 text-white',
-    glowClass: 'bg-emerald-400/20',
-    badgeClass: 'bg-emerald-400/20 text-emerald-200 border-emerald-400/30',
-    ctaClass: 'bg-emerald-400 text-black hover:bg-emerald-300',
+      'bg-gradient-to-br from-slate-800 via-slate-900 to-sky-900 dark:from-[#0d1422] dark:via-[#111b2e] dark:to-[#090d16] border-sky-400/35 dark:border-sky-500/25 text-white shadow-slate-900/20 dark:shadow-black/40',
+    glowClass: 'bg-sky-400/25 dark:bg-sky-400/20',
+    badgeClass: 'bg-white/15 dark:bg-sky-500/20 text-white dark:text-sky-200 border-white/25 dark:border-sky-400/30',
+    ctaClass: 'bg-white text-slate-900 hover:bg-sky-50 dark:bg-sky-400 dark:text-gray-950 dark:hover:bg-sky-300',
   },
   {
     id: 'business',
@@ -80,10 +79,10 @@ const HERO_SLIDES = [
     to: '/business-lab',
     icon: Briefcase,
     cardClass:
-      'bg-gradient-to-br from-[#1f1206] via-[#451a03] to-[#0a0a0a] border-amber-400/30 text-white',
-    glowClass: 'bg-amber-500/20',
-    badgeClass: 'bg-amber-500/20 text-amber-200 border-amber-400/30',
-    ctaClass: 'bg-amber-400 text-black hover:bg-amber-300',
+      'bg-gradient-to-br from-rose-600 via-orange-600 to-amber-600 dark:from-[#26160c] dark:via-[#211314] dark:to-[#110b0d] border-orange-300/50 dark:border-amber-500/30 text-white shadow-orange-500/20 dark:shadow-black/40',
+    glowClass: 'bg-white/25 dark:bg-amber-400/20',
+    badgeClass: 'bg-white/15 dark:bg-amber-500/20 text-white dark:text-amber-200 border-white/25 dark:border-amber-400/30',
+    ctaClass: 'bg-white text-orange-700 hover:bg-orange-50 dark:bg-amber-400 dark:text-gray-950 dark:hover:bg-amber-300',
   },
 ];
 
@@ -91,7 +90,7 @@ const QUICK_APPS = [
   { label: '5-Yr Paper', to: '/predictions', icon: TrendingUp, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200/70 dark:border-indigo-900/60' },
   { label: 'Topics', to: '/topics', icon: Star, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-950/60 border-amber-200/70 dark:border-amber-900/60' },
   { label: 'Mock Test', to: '/tests', icon: ClipboardCheck, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/70 dark:border-emerald-900/60' },
-  { label: 'Revision', to: '/revision', icon: RotateCcw, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50 dark:bg-purple-950/60 border-purple-200/70 dark:border-purple-900/60' },
+  { label: 'Revision', to: '/revision', icon: RotateCcw, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/60 border-sky-200/70 dark:border-sky-900/60' },
   { label: 'Practice', to: '/practice', icon: PenTool, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-950/60 border-blue-200/70 dark:border-blue-900/60' },
   { label: 'Planner', to: '/planner', icon: Calendar, color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-950/60 border-rose-200/70 dark:border-rose-900/60' },
   { label: 'Saved', to: '/bookmarks', icon: Bookmark, color: 'text-gray-700 dark:text-gray-300', bg: 'bg-gray-100 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800' },
@@ -106,7 +105,6 @@ export default function Home() {
     subjects,
     setSelectedSubject,
     setAcademicSheetOpen,
-    isAiConnected,
   } = useAppStore();
 
   const selectFullSubject = (subSummary) => {
@@ -183,35 +181,9 @@ export default function Home() {
       {/* ===================================================================== */}
       {/* MOBILE APP HOME EXPERIENCE (md:hidden  Swipeable Slide Cards & Bento) */}
       {/* ===================================================================== */}
-      <div className="md:hidden space-y-5 pb-3">
-        {/* 1. Compact App Greeting + Active Course/Subject Switcher + Stats Strip */}
+      <div className="md:hidden space-y-4 pb-3">
+        {/* 1. Interactive Mobile Exam Desk Banner (Tap for Idea Reaction) */}
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setAcademicSheetOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#0d0d0d] border border-gray-200 dark:border-neutral-800 shadow-2xs active:scale-95 transition-transform cursor-pointer max-w-[68%]"
-            >
-              <GraduationCap className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <span className="text-[11px] font-extrabold text-gray-900 dark:text-white truncate">
-                {selectedCourse ? `${selectedCourse.code} • ${selectedSemester?.name || 'Sem 1'}` : 'Select Course'}
-              </span>
-              <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
-            </button>
-
-            <Link
-              to="/settings"
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[10px] font-bold border shrink-0 ${isAiConnected
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
-                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
-                }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${isAiConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-              <span>{isAiConnected ? 'AI Ready' : 'Connect AI'}</span>
-            </Link>
-          </div>
-
-          {/* Desktop-Matched Interactive Mobile Exam Desk Banner (Tap for Idea Reaction) */}
           <div
             onClick={() => setIsExamBannerHovered((v) => !v)}
             className="relative overflow-hidden rounded-3xl bg-gray-950 dark:bg-black text-white p-4.5 border border-gray-800 dark:border-neutral-800 shadow-lg cursor-pointer active:scale-[0.99] transition-transform"
@@ -327,33 +299,33 @@ export default function Home() {
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             to="/coding-lab"
-            className="p-3.5 rounded-[22px] bg-gradient-to-br from-emerald-950/90 via-[#071f17] to-[#050b09] border border-emerald-500/30 text-white shadow-sm active:scale-[0.98] transition-transform flex flex-col justify-between gap-2.5"
+            className="p-3.5 rounded-[22px] bg-gradient-to-br from-emerald-50 via-teal-50/75 to-white dark:from-[#0b1f1c] dark:via-[#0b1514] dark:to-[#090c10] border border-emerald-200/90 dark:border-emerald-500/25 shadow-[0_2px_10px_rgba(16,185,129,0.08)] dark:shadow-sm active:scale-[0.98] transition-transform flex flex-col justify-between gap-2.5"
           >
             <div className="flex items-center justify-between">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 dark:from-emerald-500/25 dark:to-teal-500/15 text-white dark:text-emerald-300 dark:border dark:border-emerald-400/30 flex items-center justify-center shadow-xs">
                 <Terminal className="w-4 h-4" />
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-emerald-300/80" />
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300/80" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-white tracking-tight">Coding Lab</p>
-              <p className="text-[10px] text-emerald-200/75 truncate">6 Languages IDE</p>
+              <p className="text-xs font-extrabold text-gray-950 dark:text-white tracking-tight">Coding Lab</p>
+              <p className="text-[10px] font-medium text-emerald-700/90 dark:text-emerald-300/80 truncate">6 Languages IDE</p>
             </div>
           </Link>
 
           <Link
             to="/business-lab"
-            className="p-3.5 rounded-[22px] bg-gradient-to-br from-amber-950/90 via-[#221205] to-[#0b0704] border border-amber-500/30 text-white shadow-sm active:scale-[0.98] transition-transform flex flex-col justify-between gap-2.5"
+            className="p-3.5 rounded-[22px] bg-gradient-to-br from-amber-50 via-orange-50/75 to-white dark:from-[#1e140c] dark:via-[#16100d] dark:to-[#090a0d] border border-orange-200/90 dark:border-amber-500/25 shadow-[0_2px_10px_rgba(245,158,11,0.08)] dark:shadow-sm active:scale-[0.98] transition-transform flex flex-col justify-between gap-2.5"
           >
             <div className="flex items-center justify-between">
-              <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 dark:from-amber-500/25 dark:to-orange-500/15 text-white dark:text-amber-300 dark:border dark:border-amber-400/30 flex items-center justify-center shadow-xs">
                 <Briefcase className="w-4 h-4" />
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-amber-300/80" />
+              <ArrowRight className="w-3.5 h-3.5 text-orange-600 dark:text-amber-300/80" />
             </div>
             <div>
-              <p className="text-xs font-extrabold text-white tracking-tight">Business Lab</p>
-              <p className="text-[10px] text-amber-200/75 truncate">MBA Case Arena</p>
+              <p className="text-xs font-extrabold text-gray-950 dark:text-white tracking-tight">Business Lab</p>
+              <p className="text-[10px] font-medium text-orange-700/90 dark:text-amber-300/80 truncate">MBA Case Arena</p>
             </div>
           </Link>
         </div>
@@ -383,14 +355,14 @@ export default function Home() {
                         >
                           {slide.isLive && (
                             <span className="relative flex h-1.5 w-1.5">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-80" />
+                              <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-300" />
                             </span>
                           )}
                           <span>{slide.badge}</span>
                         </span>
 
-                        <div className="w-8 h-8 rounded-xl bg-white/10 backdrop-blur-xs border border-white/15 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-xs border border-white/20 flex items-center justify-center shrink-0">
                           <Icon className="w-4 h-4 text-white" />
                         </div>
                       </div>
@@ -399,7 +371,7 @@ export default function Home() {
                         <h2 className="text-base font-extrabold tracking-tight text-white leading-snug">
                           {slide.title}
                         </h2>
-                        <p className="text-[11.5px] text-white/75 leading-snug mt-0.5 truncate">
+                        <p className="text-[11.5px] text-white/90 leading-snug mt-0.5 truncate">
                           {slide.subtitle}
                         </p>
                       </div>
@@ -540,7 +512,7 @@ export default function Home() {
               className="p-3.5 flex items-center justify-between gap-3 active:bg-gray-50 dark:active:bg-white/[0.03] transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200/80 dark:border-purple-800/60 flex items-center justify-center text-xs font-black text-purple-600 dark:text-purple-300 shrink-0">
+                <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200/80 dark:border-sky-800/60 flex items-center justify-center text-xs font-black text-sky-600 dark:text-sky-300 shrink-0">
                   03
                 </div>
                 <div className="min-w-0">
@@ -552,7 +524,7 @@ export default function Home() {
                   </p>
                 </div>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200/70 dark:border-purple-800/60 text-[10px] font-bold shrink-0">
+              <span className="px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border border-sky-200/70 dark:border-sky-800/60 text-[10px] font-bold shrink-0">
                 Start →
               </span>
             </Link>
@@ -916,7 +888,7 @@ export default function Home() {
               <span>→</span>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">02 Master</span>
               <span>→</span>
-              <span className="text-purple-600 dark:text-purple-400 font-semibold">03 Verify</span>
+              <span className="text-sky-600 dark:text-sky-400 font-semibold">03 Verify</span>
             </div>
           </div>
 
@@ -966,9 +938,9 @@ export default function Home() {
                 desc: 'Practice voice oral viva with an external examiner persona or take a timed exam mock.',
                 icon: Mic,
                 iconWrap:
-                  'bg-purple-50 dark:bg-purple-950/60 border-purple-200/80 dark:border-purple-800/50 text-purple-600 dark:text-purple-400',
-                tagColor: 'text-purple-600 dark:text-purple-400',
-                hoverNum: 'group-hover:text-purple-500/70',
+                  'bg-sky-50 dark:bg-sky-950/60 border-sky-200/80 dark:border-sky-800/50 text-sky-600 dark:text-sky-400',
+                tagColor: 'text-sky-600 dark:text-sky-400',
+                hoverNum: 'group-hover:text-sky-500/70',
                 primaryLabel: 'Oral Viva',
                 primaryTo: '/viva',
                 primaryIcon: Mic,

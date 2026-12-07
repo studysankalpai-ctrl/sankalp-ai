@@ -34,7 +34,7 @@ export default function LegalDocumentLayout({
   return (
     <div className="min-h-dvh bg-[#F7F8FC] dark:bg-black text-gray-900 dark:text-gray-100 flex flex-col">
       {/* Sticky Top App/Web Header */}
-      <header className="sticky top-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white/90 dark:bg-black/90 backdrop-blur-md border-b border-gray-200 dark:border-neutral-800 px-3 sm:px-6 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 h-[calc(3.5rem+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top,0px)] bg-white dark:bg-black md:bg-white/90 md:dark:bg-black/90 md:backdrop-blur-md border-b border-gray-200 dark:border-neutral-800 px-3 sm:px-6 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"

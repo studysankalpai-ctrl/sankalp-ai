@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sankalp-ai-v1.0.1';
+const CACHE_NAME = 'sankalp-ai-v1.0.2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -62,8 +62,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. Never cache API calls (live backend communication, AI mentor, Groq)
-  if (url.pathname.startsWith('/api/')) {
+  // 1. Never intercept API calls or Vite dev server module/dependency URLs
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/@vite') ||
+    url.pathname.startsWith('/@fs') ||
+    url.pathname.startsWith('/@id') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t') ||
+    url.searchParams.has('import') ||
+    url.pathname.endsWith('.jsx') ||
+    url.pathname.endsWith('.tsx')
+  ) {
     return;
   }
 
@@ -87,7 +100,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Static assets (images, css, js, fonts): Stale-While-Revalidate
+  // 3. Static production assets (images, css, js, fonts): Network-First with cache fallback
+  // Prevents mixed React/chunk hashes when bundles update while keeping offline PWA support
   if (
     request.destination === 'style' ||
     request.destination === 'script' ||
@@ -95,25 +109,21 @@ self.addEventListener('fetch', (event) => {
     request.destination === 'font'
   ) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetchPromise = fetch(request)
-          .then((networkResponse) => {
-            if (
-              networkResponse &&
-              networkResponse.status === 200 &&
-              networkResponse.type === 'basic'
-            ) {
-              const clone = networkResponse.clone();
-              caches
-                .open(CACHE_NAME)
-                .then((cache) => cache.put(request, clone).catch(() => {}));
-            }
-            return networkResponse;
-          })
-          .catch(() => cached);
-
-        return cached || fetchPromise;
-      })
+      fetch(request)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.status === 200 &&
+            networkResponse.type === 'basic'
+          ) {
+            const clone = networkResponse.clone();
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, clone).catch(() => {}));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(request))
     );
     return;
   }

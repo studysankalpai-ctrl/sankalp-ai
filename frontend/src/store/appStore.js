@@ -264,12 +264,15 @@ const useAppStore = create((set, get) => {
         isDark = false;
       }
 
+      const metaTheme = typeof document !== 'undefined' ? document.querySelector('meta[name="theme-color"]') : null;
       if (isDark) {
         document.documentElement.classList.add('dark');
         document.documentElement.style.colorScheme = 'dark';
+        if (metaTheme) metaTheme.setAttribute('content', '#000000');
       } else {
         document.documentElement.classList.remove('dark');
         document.documentElement.style.colorScheme = 'light';
+        if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
       }
 
       localStorage.setItem('sankalp_theme', theme);

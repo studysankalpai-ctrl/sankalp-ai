@@ -665,14 +665,14 @@ YOUR TASK:
 Explain this exact concept using an intuitive, relatable, everyday Indian real-life scenario (e.g., Indian weddings/shaadi arrangements, chai ki tapri, railway tatkal ticket booking, Indian kitchen ke masale dabba, colony house addresses, cricket team captain/bowler rotation, WhatsApp group admins, etc.).
 
 OUTPUT FORMAT (Clean Markdown):
-### 💡 Real-Life Desi Analogy: [Creative Catchy Title]
+### Real-Life Desi Analogy: [Creative Catchy Title]
 
 **The Story / Everyday Scenario:**
 [Write 2 short, lively paragraphs in natural, warm Hinglish (Roman script) explaining the situation with humor and zero boring academic jargon].
 
 ---
 
-### 🎯 Real-Life vs Technical Concept Mapping:
+### Real-Life vs Technical Concept Mapping:
 | Real-Life Scenario Element | Technical Concept Meaning |
 | :--- | :--- |
 | **[Real Life Element 1]** | [Technical equivalent & why it behaves this way] |
@@ -681,11 +681,12 @@ OUTPUT FORMAT (Clean Markdown):
 
 ---
 
-> 🧠 **Exam Memory Hack (Ratna Mana Hai):**  
+> **Exam Memory Hack (Ratna Mana Hai):**  
 > *[One crisp, punchy punchline that ensures the student never forgets this concept during university examinations!]*
 
 RULES:
 - Respond in natural, conversational Hinglish (Roman script).
+- Zero emojis in headings, bullets, or body paragraphs.
 - Zero robotic filler or greetings. Start immediately with the analogy.
 - Keep it punchy, vivid, and memorable (~200-280 words).`;
 

@@ -1,9 +1,8 @@
-import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback, useId } from 'react';
 import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Sparkles,
-  Send,
   RotateCcw,
   Copy,
   Bookmark,
@@ -37,6 +36,7 @@ import {
   Search,
   ArrowUpRight,
   Clock,
+  Mic,
 } from 'lucide-react';
 import { aiApi, publicApi } from '../lib/api';
 import useAppStore from '../store/appStore';
@@ -65,6 +65,41 @@ import {
   saveCachedResponse,
   clearResponseCache,
 } from '../lib/mentorStorage';
+
+function OwlSendIcon({ className = 'w-5 h-5' }) {
+  const rawId = useId();
+  const maskId = `owl-send-${rawId.replace(/:/g, '')}`;
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}>
+      <defs>
+        <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+          <rect x="0" y="0" width="24" height="24" fill="black" />
+          <g transform="rotate(-30 12 12)">
+            <path
+              d="M 21.4 12 L 16.2 8.6 L 11.6 5.2 L 10.8 7.2 L 2.6 4.4 L 6.8 11.1 L 4.4 12 L 6.8 12.9 L 2.6 19.6 L 10.8 16.8 L 11.6 18.8 L 16.2 15.4 Z"
+              fill="white"
+            />
+            <circle cx="14.4" cy="10.1" r="1.45" fill="black" />
+            <circle cx="14.4" cy="13.9" r="1.45" fill="black" />
+            <circle cx="14.65" cy="10.1" r="0.62" fill="white" />
+            <circle cx="14.65" cy="13.9" r="0.62" fill="white" />
+            <line
+              x1="4.6"
+              y1="12"
+              x2="12.8"
+              y2="12"
+              stroke="black"
+              strokeWidth="1.05"
+              strokeLinecap="round"
+            />
+            <polygon points="19.1,12 17.3,11.25 17.3,12.75" fill="black" />
+          </g>
+        </mask>
+      </defs>
+      <rect x="0" y="0" width="24" height="24" fill="currentColor" mask={`url(#${maskId})`} />
+    </svg>
+  );
+}
 
 export default function Mentor() {
   const navigate = useNavigate();
@@ -497,7 +532,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           localStorage.setItem('sankalp_study_history', JSON.stringify([historyItem, ...existing.slice(0, 9)]));
 
           setLoading(false);
-          toast.success('⚡ Instant answer from local cache (0 tokens used)');
+          toast.success('Instant answer from local cache (0 tokens used)');
           return;
         }
       } catch (cacheErr) {
@@ -900,7 +935,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         };
         setMessages(updated);
         await persistSubjectMessages(selectedSubject?._id || 'general', selectedSubject, updated);
-        toast.success('💡 Desi real-life analogy generated!');
+        toast.success('Desi real-life analogy generated!');
       } else {
         toast.error('Could not generate analogy');
       }
@@ -1909,8 +1944,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                                     <span className={`animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75 ${speechState.isPaused ? 'hidden' : ''}`} />
                                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-indigo-600 dark:bg-indigo-400" />
                                   </span>
-                                  <span className="text-[11px] sm:text-xs font-bold text-indigo-900 dark:text-indigo-200 truncate">
-                                    {speechState.isPaused ? 'Audio Paused' : '🔊 Speaking: Human Lecture Pace...'}
+                                  <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-indigo-900 dark:text-indigo-200 truncate">
+                                    {speechState.isPaused ? (
+                                      <span>Audio Paused</span>
+                                    ) : (
+                                      <>
+                                        <Volume2 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                                        <span className="truncate">Speaking: Human Lecture Pace...</span>
+                                      </>
+                                    )}
                                   </span>
                                 </div>
 
@@ -2127,27 +2169,37 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-1 touch-pan-x">
                 {[
                   {
-                    label: `✨ ${marksFormat}M Model Answer`,
+                    label: `${marksFormat}M Model Answer`,
+                    icon: Sparkles,
+                    iconClass: 'text-sky-600 dark:text-sky-400',
                     prompt: `Give a structured ${marksFormat}-mark university answer for the most important topic in ${selectedSubject?.name || 'this subject'} with clear headings and examples.`,
                   },
                   {
-                    label: '🎤 Top Viva Qs',
+                    label: 'Top Viva Qs',
+                    icon: Mic,
+                    iconClass: 'text-emerald-600 dark:text-emerald-400',
                     prompt: `Ask and answer the top 5 expected oral viva questions for ${selectedSubject?.name || 'this subject'}.`,
                   },
                   {
-                    label: '⚡ Quick Revision Sheet',
+                    label: 'Quick Revision Sheet',
+                    icon: Zap,
+                    iconClass: 'text-amber-500 dark:text-amber-400',
                     prompt: `Summarize the key definitions and exam formulas of ${selectedSubject?.name || 'this subject'} for fast last-minute revision.`,
                   },
-                ].map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    onClick={() => executePrompt(chip.prompt)}
-                    className="px-3 py-1.5 rounded-full bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-800/60 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0 active:scale-95 transition-transform cursor-pointer"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
+                ].map((chip) => {
+                  const ChipIcon = chip.icon;
+                  return (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => executePrompt(chip.prompt)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#0e1118] border border-gray-200/90 dark:border-neutral-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 shadow-2xs shrink-0 active:scale-95 transition-transform cursor-pointer"
+                    >
+                      <ChipIcon className={`w-3.5 h-3.5 shrink-0 ${chip.iconClass}`} />
+                      <span>{chip.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -2167,7 +2219,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
             )}
 
-            <div className="max-w-4xl mx-auto flex items-end gap-2 bg-gray-50 dark:bg-[#0e1017] rounded-[24px] md:rounded-3xl p-1.5 sm:p-2 md:px-3 md:py-2 border border-gray-200 dark:border-neutral-800 focus-within:border-indigo-500/80 focus-within:ring-2 focus-within:ring-indigo-500/15 shadow-xs transition-all">
+            <div className="max-w-4xl mx-auto flex items-end gap-2 bg-gray-50 dark:bg-[#0e1017] rounded-[24px] md:rounded-3xl p-1.5 sm:p-2 md:px-3 md:py-2 border border-gray-200 dark:border-neutral-800 focus-within:border-sky-500/80 focus-within:ring-2 focus-within:ring-sky-500/15 shadow-xs transition-all">
               <textarea
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
@@ -2187,11 +2239,14 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               />
 
               <button
+                type="button"
                 onClick={handleSendMessage}
                 disabled={!inputValue.trim() || loading}
-                className="p-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 md:bg-black md:hover:bg-neutral-800 text-white md:dark:bg-white md:dark:hover:bg-neutral-100 md:dark:text-black disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
+                aria-label="Send message"
+                title="Send message"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gray-950 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black disabled:opacity-40 disabled:cursor-not-allowed shrink-0 flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
               >
-                <Send className="w-4 h-4" />
+                <OwlSendIcon className="w-5 h-5" />
               </button>
             </div>
           </div>
@@ -2205,7 +2260,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               onClick={() => setContextPanelOpen(false)}
               aria-hidden="true"
             />
-            <aside className="fixed top-[env(safe-area-inset-top,0px)] md:top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#070709] border-l border-gray-200/80 dark:border-neutral-800/90 overflow-hidden shadow-2xl lg:shadow-none">
+            <aside className="fixed top-[env(safe-area-inset-top,0px)] md:top-[calc(4rem+env(safe-area-inset-top,0px))] bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-0 z-50 w-[85vw] max-w-80 lg:static lg:z-auto lg:w-80 flex flex-col shrink-0 bg-white dark:bg-[#070709] border-l border-gray-200/80 dark:border-neutral-800/90 overflow-hidden shadow-2xl lg:shadow-none">
               {/* Pinned Right Panel Tab Switcher */}
               <div className="px-3.5 py-2.5 border-b border-gray-100 dark:border-neutral-800/80 flex items-center justify-between gap-2 shrink-0 bg-gray-50/70 dark:bg-[#0a0a0d]">
                 <div className="flex-1 grid grid-cols-2 p-1 rounded-xl md:rounded-full bg-gray-200/70 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 text-[11px] font-bold">
@@ -2572,15 +2627,15 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </p>
               <div className="bg-gray-50 dark:bg-[#0f0f12] p-3.5 rounded-2xl border border-gray-100 dark:border-neutral-800 space-y-1.5 text-xs text-gray-600 dark:text-gray-300">
                 <div className="flex items-center gap-2">
-                  <span className="text-emerald-500 font-bold">✓</span>
+                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Free Groq API Key (ultra-fast 500+ tokens/sec)</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-emerald-500 font-bold">✓</span>
+                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>100% Free &mdash; no credit card required</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-emerald-500 font-bold">✓</span>
+                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Stored securely in your private browser session</span>
                 </div>
               </div>

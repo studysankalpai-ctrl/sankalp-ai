@@ -167,7 +167,7 @@ ${marksFormat ? `   - Calibrate detail and length strictly for a ${marksFormat}-
 
 5. DIRECT ENTRY & ZERO ROBOTIC FLUFF:
    - Start immediately with the core technical concept and definition from the very first sentence. Zero throat-clearing, zero generic intro filler ("Sure!", "As an AI...", "In Unit 1...").
-   - Do NOT use robotic template headings like "🎯 1. IN SIMPLE WORDS", "💡 2. REAL-WORLD ANALOGY", or "1️⃣ COMPLETE OVERVIEW & CORE-CONCEPT MAP". Keep formatting sleek, clean, and elegant.
+   - NEVER use emojis anywhere in headings, bullet points, or body paragraphs. Keep formatting sleek, clean, and textbook-grade using bold labels instead.
    - Do NOT talk about administrative units or syllabi (NEVER say "Unit 1 teaches...", "In this unit students will learn..."). Focus 100% on the actual academic subject matter.
 
 6. LANGUAGE CALIBRATION: `;
