@@ -25,6 +25,7 @@ import {
   GraduationCap,
   Pin,
   Clock,
+  FileText,
 } from 'lucide-react';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
@@ -53,6 +54,7 @@ const ICON_MAP = {
   Layers,
   Settings,
   ClipboardCheck,
+  FileText,
 };
 
 export default function MobileBottomNav() {

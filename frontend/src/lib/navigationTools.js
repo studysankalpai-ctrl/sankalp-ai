@@ -3,8 +3,17 @@
  * Keeps Desktop Sidebar & Mobile Bottom Navigation 100% synchronized.
  */
 
-export const DEFAULT_PINNED_TOOL_PATHS = ['/tests', '/predictions', '/revision'];
+export const DEFAULT_PINNED_TOOL_PATHS = ['/tests', '/predictions', '/revision', '/resume'];
 export const MAX_PINNED_TOOLS = 4;
+
+export const RESUME_WORKSPACE_TOOL = {
+  label: 'AI Resume',
+  sidebarLabel: 'AI Resume Studio',
+  path: '/resume',
+  icon: 'FileText',
+  badge: 'ATS',
+  isNew: true,
+};
 
 export const PRIMARY_WORKSPACE_TOOLS = [
   {
@@ -76,6 +85,14 @@ export const ALL_SECONDARY_TOOLS = [
     path: '/practice',
     icon: 'PenTool',
     group: 'prep',
+  },
+  {
+    label: 'AI Resume',
+    sidebarLabel: 'AI Resume Studio',
+    path: '/resume',
+    icon: 'FileText',
+    badge: 'ATS',
+    group: 'labs',
   },
   {
     label: 'Coding Lab',

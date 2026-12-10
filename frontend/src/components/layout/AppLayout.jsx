@@ -19,7 +19,8 @@ export default function AppLayout() {
   const isVivaPage = location.pathname.startsWith('/viva');
   const isCodingLabPage = location.pathname.startsWith('/coding-lab');
   const isBusinessLabPage = location.pathname.startsWith('/business-lab');
-  const isFullBleedPage = isPdfPage || isMentorPage || isVivaPage || isCodingLabPage || isBusinessLabPage;
+  const isResumePage = location.pathname.startsWith('/resume');
+  const isFullBleedPage = isPdfPage || isMentorPage || isVivaPage || isCodingLabPage || isBusinessLabPage || isResumePage;
 
   useEffect(() => {
     initTheme();

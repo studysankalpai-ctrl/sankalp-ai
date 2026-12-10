@@ -52,6 +52,7 @@ import { exportVivaScorecardPdf, exportPlacementScorecardPdf } from '../lib/pdfE
 import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
 import { PLACEMENT_DEPARTMENTS, INTERVIEW_ROUND_TYPES, EXPERIENCE_LEVELS } from '../lib/placementCatalog';
 import { processBrowserAttachment, formatFileSize } from '../lib/localAttachmentProcessor';
+import { RESUME_TO_VIVA_KEY } from '../lib/resumeCatalog';
 import WhatsAppIcon from '../components/common/WhatsAppIcon';
 import toast from 'react-hot-toast';
 
@@ -207,6 +208,55 @@ export default function VivaRoom() {
         } catch { }
       }
     };
+  }, []);
+
+  // Auto-load resume drafted inside AI Resume Studio when clicking "Practice Interview"
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(RESUME_TO_VIVA_KEY);
+      if (!raw) return;
+      const handoff = JSON.parse(raw);
+      sessionStorage.removeItem(RESUME_TO_VIVA_KEY);
+      if (!handoff || !handoff.resumeText) return;
+
+      setVivaMode('placement');
+      if (handoff.candidateName) {
+        setCandidateName(handoff.candidateName);
+        setNameAutoDetected(true);
+      }
+      if (handoff.experienceLevel) setExperienceLevel(handoff.experienceLevel);
+
+      const matchedDept = PLACEMENT_DEPARTMENTS.find(
+        (d) =>
+          !d.isCustom &&
+          (d.label.toLowerCase() === (handoff.profession || '').toLowerCase() ||
+            d.shortLabel.toLowerCase() === (handoff.profession || '').toLowerCase())
+      );
+      if (matchedDept) {
+        setSelectedDeptId(matchedDept.id);
+        if (handoff.targetRole) {
+          if (matchedDept.roles.includes(handoff.targetRole)) {
+            setSelectedRole(handoff.targetRole);
+            setCustomRole('');
+          } else {
+            setCustomRole(handoff.targetRole);
+          }
+        }
+      } else if (handoff.profession || handoff.targetRole) {
+        setSelectedDeptId('custom');
+        setCustomDepartment(handoff.profession || '');
+        setCustomRole(handoff.targetRole || '');
+      }
+
+      const words = handoff.resumeText.trim().split(/\s+/).filter(Boolean).length;
+      setPlacementResume({
+        name: handoff.fileName || 'Resume_Studio_Draft.pdf',
+        size: handoff.resumeText.length,
+        wordCount: words,
+        extractedText: handoff.resumeText,
+      });
+      toast.success('Resume loaded into Mock Interview panel!');
+    } catch (_) {}
   }, []);
 
   // Update transcript ref
@@ -893,7 +943,7 @@ export default function VivaRoom() {
         const isPlacement = vivaMode === 'placement';
 
         return (
-          <div className="relative flex-1 overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex justify-center items-start font-studio-sans">
+          <div className="relative flex-1 overflow-y-auto px-2.5 sm:px-6 lg:px-8 py-2.5 sm:py-6 pb-5 sm:pb-6 flex justify-center items-start font-studio-sans">
             {/* Subtle Ambient Studio Glow */}
             <div className="pointer-events-none fixed inset-0 overflow-hidden flex justify-center">
               <motion.div
@@ -911,15 +961,15 @@ export default function VivaRoom() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.28, ease: 'easeOut' }}
-              className="relative z-10 w-full max-w-5xl bg-white/95 dark:bg-[#090b10]/95 backdrop-blur-xl border border-gray-200/80 dark:border-neutral-800/90 rounded-3xl p-4 sm:p-6 lg:p-7 shadow-lg shadow-black/[0.03] dark:shadow-2xl space-y-5 my-auto"
+              className="relative z-10 w-full max-w-5xl bg-white/95 dark:bg-[#090b10]/95 backdrop-blur-xl border border-gray-200/80 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-3 sm:p-6 lg:p-7 shadow-lg shadow-black/[0.03] dark:shadow-2xl space-y-3.5 sm:space-y-5 sm:my-auto"
             >
               {/* Header Bar */}
-              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-4 border-b border-gray-100 dark:border-neutral-800/80">
-                <div className="flex flex-col sm:flex-row items-center gap-3.5 text-center sm:text-left">
+              <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-gray-100 dark:border-neutral-800/80">
+                <div className="flex flex-row items-center gap-3 text-left min-w-0">
                   <motion.div
                     whileHover={{ scale: 1.05, rotate: -2 }}
                     transition={{ type: 'spring', stiffness: 360, damping: 22 }}
-                    className={`relative w-14 h-14 rounded-2xl overflow-hidden bg-[#0b0d12] border shrink-0 shadow-md ${
+                    className={`relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl overflow-hidden bg-[#0b0d12] border shrink-0 shadow-md ${
                       isPlacement
                         ? 'border-emerald-500/45 shadow-emerald-500/15'
                         : 'border-sky-500/45 shadow-sky-500/15'
@@ -932,7 +982,7 @@ export default function VivaRoom() {
                     />
                   </motion.div>
 
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-0.5 min-w-0 flex-1">
                     <AnimatePresence mode="wait">
                       <motion.h1
                         key={isPlacement ? 'title-placement' : 'title-viva'}
@@ -940,14 +990,14 @@ export default function VivaRoom() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -4 }}
                         transition={{ duration: 0.16 }}
-                        className="font-studio-display text-xl sm:text-2xl font-bold text-gray-950 dark:text-white tracking-tight"
+                        className="font-studio-display text-lg sm:text-2xl font-bold text-gray-950 dark:text-white tracking-tight truncate"
                       >
                         {isPlacement ? 'Mock Interview' : 'AI Viva-Voce'}
                       </motion.h1>
                     </AnimatePresence>
-                    <p className="text-xs text-gray-500 dark:text-neutral-400 truncate max-w-[300px] sm:max-w-md">
+                    <p className="text-[11px] sm:text-xs text-gray-500 dark:text-neutral-400 truncate">
                       {isPlacement
-                        ? `Live ${interviewerName} panel • ${activeTargetRole}`
+                        ? `${interviewerName} Panel • ${activeTargetRole}`
                         : selectedSubject
                           ? `${selectedSubject.code} — ${selectedSubject.name}`
                           : 'Choose a subject to begin'}
@@ -955,12 +1005,12 @@ export default function VivaRoom() {
                   </div>
                 </div>
 
-                {/* Animated Mode Switcher */}
-                <div className="flex justify-center lg:justify-end">
-                  <div className="inline-flex p-1 rounded-2xl bg-gray-100/90 dark:bg-[#12151e] border border-gray-200/75 dark:border-neutral-800/90 relative">
+                {/* Animated Mode Switcher + Direct AI Resume Tab (Zero Horizontal Overflow on Mobile) */}
+                <div className="w-full lg:w-auto">
+                  <div className="grid grid-cols-3 sm:inline-flex w-full sm:w-auto p-1 rounded-xl sm:rounded-2xl bg-gray-100/90 dark:bg-[#12151e] border border-gray-200/75 dark:border-neutral-800/90 relative gap-0.5">
                     {[
-                      { id: 'viva', label: 'Subject Viva', icon: BookOpen },
-                      { id: 'placement', label: 'Mock Interview', icon: Briefcase },
+                      { id: 'viva', label: 'Subject Viva', mobileLabel: 'Oral Viva', icon: BookOpen },
+                      { id: 'placement', label: 'Mock Interview', mobileLabel: 'Interview', icon: Briefcase },
                     ].map((tab) => {
                       const IconComp = tab.icon;
                       const active = vivaMode === tab.id;
@@ -972,7 +1022,7 @@ export default function VivaRoom() {
                             setVivaMode(tab.id);
                             setReportMeta(null);
                           }}
-                          className={`relative z-10 px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`relative z-10 px-2 sm:px-4 py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                             active
                               ? 'text-white dark:text-black'
                               : 'text-gray-600 dark:text-neutral-400 hover:text-gray-950 dark:hover:text-white'
@@ -982,22 +1032,30 @@ export default function VivaRoom() {
                             <motion.span
                               layoutId="vivaModePill"
                               transition={{ type: 'spring', stiffness: 440, damping: 32 }}
-                              className="absolute inset-0 -z-10 rounded-xl bg-gray-950 dark:bg-white shadow-sm"
+                              className="absolute inset-0 -z-10 rounded-lg sm:rounded-xl bg-gray-950 dark:bg-white shadow-sm"
                             />
                           )}
                           <IconComp className="w-3.5 h-3.5 shrink-0" />
-                          <span>{tab.label}</span>
+                          <span className="sm:hidden">{tab.mobileLabel}</span>
+                          <span className="hidden sm:inline">{tab.label}</span>
                         </button>
                       );
                     })}
+                    <Link
+                      to="/resume"
+                      className="relative z-10 px-2 sm:px-3.5 py-2 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors whitespace-nowrap"
+                    >
+                      <FileText className="w-3.5 h-3.5 shrink-0" />
+                      <span>AI Resume</span>
+                    </Link>
                   </div>
                 </div>
               </div>
 
               {/* Clean Horizontal Two-Column Layout */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-stretch">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 lg:gap-7 items-stretch">
                 {/* LEFT COLUMN: Track & Topic Selection */}
-                <div className="lg:col-span-7 flex flex-col">
+                <div className="lg:col-span-7 flex flex-col min-w-0">
                   <AnimatePresence mode="wait">
                     {!isPlacement ? (
                       <motion.div
@@ -1006,7 +1064,7 @@ export default function VivaRoom() {
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: 10 }}
                         transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className="h-full flex flex-col justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80"
+                        className="h-full flex flex-col justify-between gap-3 sm:gap-4 p-3 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80"
                       >
                         <div className="space-y-4">
                           {/* Subject Selector */}
@@ -1043,11 +1101,11 @@ export default function VivaRoom() {
                               <label className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400 block">
                                 Syllabus Focus
                               </label>
-                              <div className="flex flex-wrap gap-1.5">
+                              <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => setSelectedUnitNumber('')}
-                                  className={`relative z-10 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                                  className={`relative z-10 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                                     !selectedUnitNumber
                                       ? 'text-white dark:text-black'
                                       : 'bg-white dark:bg-[#080a0f] text-gray-700 dark:text-neutral-300 border border-gray-200/80 dark:border-neutral-800 hover:border-sky-400/70'
@@ -1070,7 +1128,7 @@ export default function VivaRoom() {
                                       type="button"
                                       onClick={() => setSelectedUnitNumber(String(u.number))}
                                       title={`Unit ${u.number}: ${u.name}`}
-                                      className={`relative z-10 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer max-w-[210px] truncate ${
+                                      className={`relative z-10 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer max-w-[200px] sm:max-w-[210px] truncate shrink-0 ${
                                         active
                                           ? 'text-white'
                                           : 'bg-white dark:bg-[#080a0f] text-gray-700 dark:text-neutral-300 border border-gray-200/80 dark:border-neutral-800 hover:border-sky-400/70'
@@ -1126,7 +1184,7 @@ export default function VivaRoom() {
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: 10 }}
                         transition={{ duration: 0.2, ease: 'easeOut' }}
-                        className="h-full flex flex-col justify-between gap-3.5 p-4 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80"
+                        className="h-full flex flex-col justify-between gap-3 p-3 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80"
                       >
                         {/* 1. Resume + Candidate Name Row */}
                         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
@@ -1222,12 +1280,12 @@ export default function VivaRoom() {
                           </div>
                         </div>
 
-                        {/* 2. Field / Department Pills */}
+                        {/* 2. Field / Department Pills (1-Row Scroll on Mobile) */}
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400 block">
                             Field / Department
                           </label>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex items-center flex-nowrap overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap gap-1.5">
                             {PLACEMENT_DEPARTMENTS.map((dept) => {
                               const isActive = selectedDeptId === dept.id;
                               return (
@@ -1241,7 +1299,7 @@ export default function VivaRoom() {
                                       setCustomRole('');
                                     }
                                   }}
-                                  className={`relative z-10 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer flex items-center gap-1 ${
+                                  className={`relative z-10 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer flex items-center gap-1 shrink-0 whitespace-nowrap ${
                                     isActive
                                       ? dept.isCustom
                                         ? 'text-white border-emerald-600'
@@ -1324,7 +1382,7 @@ export default function VivaRoom() {
                               transition={{ duration: 0.16 }}
                               className="space-y-2"
                             >
-                              <div className="flex flex-wrap gap-1.5">
+                              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto sm:max-h-none pr-0.5">
                                 {activeDeptObj.roles.map((r) => {
                                   const active = !customRole.trim() && selectedRole === r;
                                   return (
@@ -1363,7 +1421,7 @@ export default function VivaRoom() {
                             <label className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-neutral-400 block">
                               Round
                             </label>
-                            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[#080a0f] border border-gray-200/80 dark:border-neutral-800">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-white dark:bg-[#080a0f] border border-gray-200/80 dark:border-neutral-800">
                               {INTERVIEW_ROUND_TYPES.map((rt) => {
                                 const active = roundType === rt.id;
                                 return (
@@ -1430,7 +1488,7 @@ export default function VivaRoom() {
                 </div>
 
                 {/* RIGHT COLUMN: Delivery Controls & Animated Launch CTA */}
-                <div className="lg:col-span-5 flex flex-col justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80">
+                <div className="lg:col-span-5 flex flex-col justify-between gap-3.5 sm:gap-4 p-3 sm:p-5 rounded-2xl bg-gray-50/70 dark:bg-[#0e1118] border border-gray-200/75 dark:border-neutral-800/80 min-w-0">
                   <div className="space-y-4">
                     {/* Spoken Language */}
                     <div className="space-y-1.5">
@@ -1738,7 +1796,7 @@ export default function VivaRoom() {
                       idx + 1 < questionNumber
                         ? 'w-3 bg-emerald-500'
                         : idx + 1 === questionNumber
-                          ? 'w-4 bg-indigo-500'
+                          ? 'w-4 bg-sky-500'
                           : 'w-1.5 bg-gray-200 dark:bg-neutral-800'
                     }`}
                   />
@@ -1810,7 +1868,7 @@ export default function VivaRoom() {
           </div>
 
           {/* Center Stage: The Live Voice Examination Orb & Audio Wave */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-5 flex flex-col items-center justify-between max-w-2xl mx-auto w-full gap-4">
+          <div className="flex-1 overflow-y-auto p-2.5 sm:p-5 flex flex-col items-center justify-start sm:justify-between max-w-2xl mx-auto w-full gap-2.5 sm:gap-4">
             {/* Examiner / Interviewer Question Box with Animated Transition */}
             <AnimatePresence mode="wait">
               <motion.div
@@ -1819,7 +1877,7 @@ export default function VivaRoom() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.22 }}
-                className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 shadow-xs dark:shadow-xl space-y-2.5 text-center"
+                className="w-full p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 shadow-xs dark:shadow-xl space-y-2 text-center"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-gray-100 dark:border-neutral-800/80">
                   <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-bold text-gray-600 dark:text-neutral-300 uppercase tracking-wider flex-wrap">
@@ -1933,28 +1991,28 @@ export default function VivaRoom() {
             </AnimatePresence>
 
             {/* ChatGPT-Style AI Glowing Voice Orb */}
-            <div className="flex flex-col items-center justify-center py-1 sm:py-3 space-y-3">
+            <div className="flex flex-col items-center justify-center py-0.5 sm:py-3 space-y-2 sm:space-y-3">
               <div className="relative flex items-center justify-center">
                 {/* 1. Atmospheric Glowing Ambient Aura */}
                 {examinerSpeaking ? (
-                  <div className="absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full bg-indigo-500/25 blur-2xl animate-ai-breathe pointer-events-none" />
+                  <div className="absolute w-36 h-36 sm:w-56 sm:h-56 rounded-full bg-sky-500/25 blur-2xl animate-ai-breathe pointer-events-none" />
                 ) : isListening ? (
-                  <div className="absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full bg-emerald-500/25 blur-2xl animate-ai-breathe pointer-events-none" />
+                  <div className="absolute w-36 h-36 sm:w-56 sm:h-56 rounded-full bg-emerald-500/25 blur-2xl animate-ai-breathe pointer-events-none" />
                 ) : (
-                  <div className="absolute w-36 h-36 sm:w-48 sm:h-48 rounded-full bg-gray-400/15 dark:bg-white/5 blur-xl animate-ai-breathe pointer-events-none" />
+                  <div className="absolute w-32 h-32 sm:w-48 sm:h-48 rounded-full bg-gray-400/15 dark:bg-white/5 blur-xl animate-ai-breathe pointer-events-none" />
                 )}
 
                 {/* 2. Concentric Ethereal Ripple Wave Rings */}
                 {isListening && (
                   <>
-                    <span className="absolute w-36 h-36 sm:w-52 sm:h-52 rounded-full border border-emerald-400/40 animate-ai-ripple pointer-events-none" />
+                    <span className="absolute w-32 h-32 sm:w-52 sm:h-52 rounded-full border border-emerald-400/40 animate-ai-ripple pointer-events-none" />
                     <span className="absolute w-28 h-28 sm:w-44 sm:h-44 rounded-full border border-emerald-500/30 animate-ai-ripple-delayed pointer-events-none" />
                   </>
                 )}
                 {examinerSpeaking && (
                   <>
-                    <span className="absolute w-36 h-36 sm:w-52 sm:h-52 rounded-full border border-indigo-400/40 animate-ai-ripple pointer-events-none" />
-                    <span className="absolute w-28 h-28 sm:w-44 sm:h-44 rounded-full border border-indigo-500/30 animate-ai-ripple-delayed pointer-events-none" />
+                    <span className="absolute w-32 h-32 sm:w-52 sm:h-52 rounded-full border border-sky-400/40 animate-ai-ripple pointer-events-none" />
+                    <span className="absolute w-28 h-28 sm:w-44 sm:h-44 rounded-full border border-sky-500/30 animate-ai-ripple-delayed pointer-events-none" />
                   </>
                 )}
 
@@ -1963,14 +2021,14 @@ export default function VivaRoom() {
                   type="button"
                   onClick={() => (isListening ? stopListening() : startListening())}
                   disabled={loading}
-                  className={`relative w-28 h-28 sm:w-36 sm:h-36 rounded-full overflow-hidden flex flex-col items-center justify-center transition-all duration-300 shadow-xl cursor-pointer select-none active:scale-95 bg-[#0b0d12] ${
+                  className={`relative w-24 h-24 sm:w-36 sm:h-36 rounded-full overflow-hidden flex flex-col items-center justify-center transition-all duration-300 shadow-xl cursor-pointer select-none active:scale-95 bg-[#0b0d12] ${
                     isListening
                       ? 'ring-4 ring-emerald-400/80 shadow-[0_0_38px_rgba(16,185,129,0.5)] scale-105'
                       : examinerSpeaking
-                        ? 'ring-4 ring-indigo-400/80 shadow-[0_0_38px_rgba(99,102,241,0.5)] scale-105'
+                        ? 'ring-4 ring-sky-400/80 shadow-[0_0_38px_rgba(14,165,233,0.45)] scale-105'
                         : loading
-                          ? 'ring-4 ring-indigo-500/50'
-                          : 'ring-4 ring-gray-300/80 dark:ring-neutral-800 hover:ring-indigo-400/60 shadow-md'
+                          ? 'ring-4 ring-sky-500/50'
+                          : 'ring-4 ring-gray-300/80 dark:ring-neutral-800 hover:ring-sky-400/60 shadow-md'
                   }`}
                 >
                   <img
@@ -1988,9 +2046,9 @@ export default function VivaRoom() {
                   />
 
                   {/* Bottom Voice-State Overlay Scrim */}
-                  <div className="absolute inset-x-0 bottom-0 h-12 sm:h-14 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex flex-col items-center justify-end pb-2 sm:pb-2.5">
+                  <div className="absolute inset-x-0 bottom-0 h-11 sm:h-14 bg-gradient-to-t from-black/95 via-black/70 to-transparent flex flex-col items-center justify-end pb-1.5 sm:pb-2.5">
                     {loading ? (
-                      <div className="flex items-center gap-1 text-indigo-300">
+                      <div className="flex items-center gap-1 text-sky-300">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span className="text-[9px] font-bold tracking-wider uppercase">Thinking</span>
                       </div>
@@ -2009,13 +2067,13 @@ export default function VivaRoom() {
                     ) : examinerSpeaking ? (
                       <div className="flex flex-col items-center gap-0.5">
                         <div className="flex items-center justify-center gap-1 h-3.5">
-                          <span className="w-1 bg-indigo-300 rounded-full animate-ai-bar-1" />
+                          <span className="w-1 bg-sky-300 rounded-full animate-ai-bar-1" />
                           <span className="w-1 bg-white rounded-full animate-ai-bar-2" />
                           <span className="w-1 bg-white rounded-full animate-ai-bar-3" />
                           <span className="w-1 bg-white rounded-full animate-ai-bar-4" />
-                          <span className="w-1 bg-indigo-300 rounded-full animate-ai-bar-5" />
+                          <span className="w-1 bg-sky-300 rounded-full animate-ai-bar-5" />
                         </div>
-                        <span className="text-[9px] font-extrabold tracking-wider uppercase text-indigo-300">
+                        <span className="text-[9px] font-extrabold tracking-wider uppercase text-sky-300">
                           Speaking
                         </span>
                       </div>
@@ -2037,7 +2095,7 @@ export default function VivaRoom() {
                   className={`w-1.5 h-1.5 rounded-full ${isListening
                       ? 'bg-emerald-500 animate-ping'
                       : examinerSpeaking
-                        ? 'bg-indigo-500 animate-pulse'
+                        ? 'bg-sky-500 animate-pulse'
                         : 'bg-gray-400 dark:bg-neutral-500'
                     }`}
                 />
@@ -2053,7 +2111,7 @@ export default function VivaRoom() {
 
             {/* Candidate Live Spoken Transcript Display */}
             <div className="w-full space-y-2">
-              <div className="p-3 sm:p-3.5 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 shadow-2xs min-h-[72px] max-h-36 overflow-y-auto">
+              <div className="p-2.5 sm:p-3.5 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 shadow-2xs min-h-[56px] max-h-28 sm:max-h-36 overflow-y-auto">
                 <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-gray-500 dark:text-neutral-400 mb-1.5 font-semibold flex-wrap gap-1">
                   <span className="flex items-center gap-1.5 font-semibold text-gray-800 dark:text-neutral-200">
                     <Mic className="w-3.5 h-3.5 text-emerald-500" />
@@ -2084,7 +2142,7 @@ export default function VivaRoom() {
                     value={transcript}
                     onChange={(e) => setTranscript(e.target.value)}
                     placeholder="Type your answer here if in a noisy room..."
-                    className="w-full h-16 p-2 rounded-xl bg-gray-50 dark:bg-[#12141b] border border-gray-200 dark:border-neutral-800 text-[11px] sm:text-xs text-gray-950 dark:text-white focus:outline-none focus:border-indigo-500 resize-none"
+                    className="w-full h-16 p-2 rounded-xl bg-gray-50 dark:bg-[#12141b] border border-gray-200 dark:border-neutral-800 text-[11px] sm:text-xs text-gray-950 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
                   />
                 ) : (
                   <p className="text-[11px] sm:text-xs text-gray-800 dark:text-neutral-200 leading-relaxed italic font-medium">
@@ -2157,16 +2215,16 @@ export default function VivaRoom() {
           : [];
 
         return (
-          <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-4 sm:py-6 flex justify-center items-start">
+          <div className="flex-1 overflow-y-auto px-2.5 sm:px-4 py-3 sm:py-6 flex justify-center items-start">
             <motion.div
               initial={{ opacity: 0, scale: 0.97, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               transition={{ duration: 0.25 }}
-              className="w-full max-w-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-sm dark:shadow-2xl space-y-4 my-1 sm:my-2"
+              className="w-full max-w-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800/90 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 shadow-sm dark:shadow-2xl space-y-4 my-1 sm:my-2"
             >
               {/* Header / Grade & Hiring Verdict Badge */}
               <div className="text-center space-y-2 pb-3.5 border-b border-gray-100 dark:border-neutral-800">
-                <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto select-none">
+                <div className="w-20 h-20 sm:w-28 sm:h-28 mx-auto select-none">
                   <img
                     src={pct >= 50 ? '/mascot/owl-celebrating.png' : '/mascot/owl-idea-portrait.png'}
                     alt="SANKALP AI"
@@ -2375,14 +2433,14 @@ export default function VivaRoom() {
               )}
 
               {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:flex sm:flex-row items-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => {
                     setReportMeta(null);
                     setSessionState('setup');
                   }}
-                  className="w-full sm:flex-1 py-2.5 sm:py-3 rounded-xl bg-gray-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                  className="col-span-2 sm:flex-1 py-2.5 sm:py-3 rounded-xl bg-gray-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{isPlacementReport ? 'Practice Another Interview' : 'Practice Another Viva'}</span>
@@ -2391,17 +2449,17 @@ export default function VivaRoom() {
                   type="button"
                   disabled={isExportingPdf}
                   onClick={handleExportScorecardPdf}
-                  className="w-full sm:w-auto px-4 py-2.5 sm:py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-[#14161e] dark:hover:bg-[#1c1f2b] text-gray-900 dark:text-neutral-100 border border-gray-200 dark:border-neutral-800 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  className="col-span-1 sm:w-auto px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-[#14161e] dark:hover:bg-[#1c1f2b] text-gray-900 dark:text-neutral-100 border border-gray-200 dark:border-neutral-800 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer disabled:opacity-50"
                   title="Download Official Scorecard PDF"
                 >
                   {isExportingPdf ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Generating PDF...</span>
+                      <span>PDF...</span>
                     </>
                   ) : (
                     <>
-                      <Download className="w-3.5 h-3.5 text-emerald-500" />
+                      <Download className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span>Download PDF</span>
                     </>
                   )}
@@ -2410,7 +2468,7 @@ export default function VivaRoom() {
                   type="button"
                   disabled={isSharingWhatsapp}
                   onClick={handleShareScorecardWhatsApp}
-                  className="w-full sm:w-auto px-4 py-2.5 sm:py-3 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+                  className="col-span-1 sm:w-auto px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-50"
                   title="Share Official Scorecard PDF via WhatsApp"
                 >
                   {isSharingWhatsapp ? (
@@ -2482,7 +2540,7 @@ export default function VivaRoom() {
           <div className="w-full max-w-lg bg-white dark:bg-[#0b0d12] border border-gray-200 dark:border-neutral-800 rounded-2xl sm:rounded-3xl p-5 shadow-2xl space-y-3.5 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-neutral-800 pb-3">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
+                <BookOpen className="w-4 h-4 text-sky-500 dark:text-sky-400" />
                 <h3 className="font-bold text-sm text-gray-950 dark:text-white">
                   Prescribed Syllabus Topics
                 </h3>

@@ -7,6 +7,7 @@ import { usePwaStore } from './store/pwaStore';
 
 // Eagerly loaded for instant 1-frame paint on desktop
 import Landing from './pages/Landing';
+import ResumeStudio from './pages/ResumeStudio';
 
 // Reactive check for mobile viewport or mobile browser (skips landing page on mobile, keeps it on desktop website)
 function useIsMobileViewport() {
@@ -140,6 +141,8 @@ export default function App() {
             <Route path="/coding-lab" element={<CodingLab />} />
             <Route path="/coding-lab/:slug" element={<CodingLab />} />
             <Route path="/business-lab" element={<BusinessLab />} />
+            <Route path="/resume" element={<ResumeStudio />} />
+            <Route path="/resume-studio" element={<Navigate to="/resume" replace />} />
             <Route path="/tests" element={<Tests />} />
             <Route path="/planner" element={<Planner />} />
             <Route path="/revision" element={<Revision />} />

@@ -158,6 +158,9 @@ export const aiApi = {
   respondViva: (payload) => api.post('/ai/viva/respond', payload),
   synthesizeSpeech: (payload, config = {}) =>
     api.post('/ai/tts', payload, { responseType: 'blob', timeout: 12000, ...config }),
+  parseUpgradeResume: (payload) => api.post('/ai/resume/parse-upgrade', payload),
+  mentorResumeSection: (payload) => api.post('/ai/resume/mentor-assist', payload),
+  auditResumeAts: (payload) => api.post('/ai/resume/ats-audit', payload),
 };
 
 // Coding Practice Lab Endpoints

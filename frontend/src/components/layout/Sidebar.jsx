@@ -27,12 +27,14 @@ import {
   Briefcase,
   Layers,
   Pin,
+  FileText,
 } from 'lucide-react';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 import { APP_NAME } from '../../lib/constants';
 import {
   PRIMARY_WORKSPACE_TOOLS,
+  RESUME_WORKSPACE_TOOL,
   ALL_SECONDARY_TOOLS,
   MAX_PINNED_TOOLS,
   getCourseOrderedLabs,
@@ -56,6 +58,7 @@ const ICONS = {
   Terminal,
   Briefcase,
   Layers,
+  FileText,
 };
 
 export default function Sidebar() {
@@ -87,20 +90,21 @@ export default function Sidebar() {
     setMobileNavOpen(false);
   }, [setMobileNavOpen]);
 
-  // Core 1-Click Workspace Links
+  // Core 1-Click Workspace Links (includes dedicated AI Resume Studio tab on Desktop)
   const primaryLinks = useMemo(
     () =>
-      PRIMARY_WORKSPACE_TOOLS.map((t) => ({
+      [...PRIMARY_WORKSPACE_TOOLS, RESUME_WORKSPACE_TOOL].map((t) => ({
         ...t,
         label: t.sidebarLabel || t.label,
       })),
     []
   );
 
-  // Synced Pinned Tools
+  // Synced Pinned Tools (exclude /resume on Desktop Sidebar since it's already in Workspace)
   const pinnedTools = useMemo(
     () =>
       (pinnedToolPaths || [])
+        .filter((path) => path !== '/resume')
         .map((path) => ALL_SECONDARY_TOOLS.find((t) => t.path === path))
         .filter(Boolean)
         .map((t) => ({ ...t, label: t.sidebarLabel || t.label })),
@@ -113,10 +117,12 @@ export default function Sidebar() {
       ...t,
       label: t.sidebarLabel || t.label,
     }));
-    const labItems = getCourseOrderedLabs(selectedCourse).map((t) => ({
-      ...t,
-      label: t.sidebarLabel || t.label,
-    }));
+    const labItems = getCourseOrderedLabs(selectedCourse)
+      .filter((t) => t.path !== '/resume')
+      .map((t) => ({
+        ...t,
+        label: t.sidebarLabel || t.label,
+      }));
     const appItems = ALL_SECONDARY_TOOLS.filter((t) => t.group === 'tools').map((t) => ({
       ...t,
       label: t.sidebarLabel || t.label,
