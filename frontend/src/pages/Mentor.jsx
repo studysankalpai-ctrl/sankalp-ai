@@ -37,10 +37,18 @@ import {
   ArrowUpRight,
   Clock,
   Mic,
+  MicOff,
+  Paperclip,
+  FileText,
+  FileSpreadsheet,
+  Presentation,
+  Eye,
+  ClipboardCheck,
+  Globe,
 } from 'lucide-react';
 import { aiApi, publicApi } from '../lib/api';
 import useAppStore from '../store/appStore';
-import { LANGUAGES, ANSWER_STYLES, MARKS_OPTIONS } from '../lib/constants';
+import { LANGUAGES, ANSWER_STYLES, MENTOR_MARKS_OPTIONS } from '../lib/constants';
 import MarkdownRenderer from '../components/common/MarkdownRenderer';
 import toast from 'react-hot-toast';
 import ConfirmDialog from '../components/common/ConfirmDialog';
@@ -64,7 +72,16 @@ import {
   getCachedResponse,
   saveCachedResponse,
   clearResponseCache,
+  getSubjectLocalDocs,
+  saveSubjectLocalDocs,
+  clearSubjectLocalDocs,
 } from '../lib/mentorStorage';
+import {
+  processBrowserAttachment,
+  formatFileSize,
+} from '../lib/localAttachmentProcessor';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 
 function OwlSendIcon({ className = 'w-5 h-5' }) {
   const rawId = useId();
@@ -101,6 +118,69 @@ function OwlSendIcon({ className = 'w-5 h-5' }) {
   );
 }
 
+const DOC_TYPE_META = {
+  pdf: {
+    label: 'PDF',
+    iconBg: 'bg-rose-500 text-white',
+    badgeBg: 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/70',
+    Icon: FileText,
+  },
+  docx: {
+    label: 'DOCX',
+    iconBg: 'bg-sky-600 text-white',
+    badgeBg: 'bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/70',
+    Icon: FileText,
+  },
+  pptx: {
+    label: 'PPTX',
+    iconBg: 'bg-amber-500 text-white',
+    badgeBg: 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800/70',
+    Icon: Presentation,
+  },
+  xlsx: {
+    label: 'XLSX',
+    iconBg: 'bg-emerald-600 text-white',
+    badgeBg: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/70',
+    Icon: FileSpreadsheet,
+  },
+  text: {
+    label: 'TEXT',
+    iconBg: 'bg-slate-600 text-white',
+    badgeBg: 'bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-neutral-700',
+    Icon: FileText,
+  },
+};
+
+const UNIVERSAL_CHAT_ID = 'universal';
+const UNIVERSAL_CHAT_META = {
+  _id: UNIVERSAL_CHAT_ID,
+  name: 'Universal Chat',
+  code: 'ALL',
+  units: [],
+};
+
+function getDocMeta(kind) {
+  return DOC_TYPE_META[(kind || '').toLowerCase()] || DOC_TYPE_META.text;
+}
+
+function formatDocMetaLine(doc) {
+  if (!doc) return '';
+  const meta = getDocMeta(doc.kind);
+  const parts = [doc.isScannedPdf ? 'Scanned PDF' : meta.label];
+  if (doc.pageCount) {
+    const unit = doc.kind === 'pptx' ? (doc.pageCount === 1 ? 'slide' : 'slides') : doc.kind === 'xlsx' ? (doc.pageCount === 1 ? 'sheet' : 'sheets') : 'p';
+    parts.push(`${doc.pageCount} ${unit}`);
+  }
+  if (doc.wordCount > 0) {
+    parts.push(
+      doc.wordCount >= 1000 ? `${(doc.wordCount / 1000).toFixed(1)}k words` : `${doc.wordCount} words`
+    );
+  } else if (doc.size) {
+    parts.push(formatFileSize(doc.size));
+  }
+  return parts.join(' \u2022 ');
+}
+
 export default function Mentor() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -125,6 +205,14 @@ export default function Mentor() {
     fetchAcademicTree,
   } = useAppStore();
 
+  const hasSubjectDeepLink = Boolean(
+    (initialSubjectId && initialSubjectId !== 'universal' && initialSubjectId !== 'general') ||
+      initialTopic ||
+      initialBookId ||
+      initialLearnByBook ||
+      searchParams.get('mode') === 'subject'
+  );
+  const [chatWindow, setChatWindow] = useState(hasSubjectDeepLink ? 'subject' : 'universal');
   const [connectModalOpen, setConnectModalOpen] = useState(
     !isAiConnected && searchParams.get('preview') !== 'true'
   );
@@ -134,7 +222,7 @@ export default function Mentor() {
   const [selectedBookId, setSelectedBookId] = useState(initialBookId || '');
   const [language, setLanguage] = useState('english');
   const [answerStyle, setAnswerStyle] = useState('exam');
-  const [marksFormat, setMarksFormat] = useState(5);
+  const [marksFormat, setMarksFormat] = useState(hasSubjectDeepLink ? 5 : null);
   const [selectedUnitNumber, setSelectedUnitNumber] = useState(null);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState(
@@ -161,6 +249,25 @@ export default function Mentor() {
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
   const [analogyLoadingId, setAnalogyLoadingId] = useState(null);
   const [controlsScrollState, setControlsScrollState] = useState({ left: false, right: false });
+  const [localDocs, setLocalDocs] = useState([]);
+  const [pendingImages, setPendingImages] = useState([]);
+  const [followUpImages, setFollowUpImages] = useState([]);
+  const [processingUpload, setProcessingUpload] = useState(false);
+  const [isDragActive, setIsDragActive] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const fileInputRef = useRef(null);
+  const chatInputRef = useRef(null);
+
+  const openDocPreview = useCallback(
+    (docOrAtt) => {
+      if (!docOrAtt) return;
+      const fullDoc =
+        localDocs.find((d) => d.id === docOrAtt.id || d.name === docOrAtt.name) || docOrAtt;
+      setPreviewDoc(fullDoc);
+    },
+    [localDocs]
+  );
   const [speechState, setSpeechState] = useState({
     isPlaying: false,
     isPaused: false,
@@ -168,6 +275,7 @@ export default function Mentor() {
     rate: 1.0,
   });
   const messagesEndRef = useRef(null);
+  const chatFeedRef = useRef(null);
   const controlsScrollRef = useRef(null);
   const messageRefs = useRef({});
   const pendingJumpRef = useRef(null);
@@ -176,6 +284,31 @@ export default function Mentor() {
   const suppressAutoScrollRef = useRef(false);
   const prevMsgCountRef = useRef(0);
   const initialSubjectAppliedRef = useRef(false);
+
+  // Voice Typing (Speech-to-Text Dictation) State & Refs
+  const [isListening, setIsListening] = useState(false);
+  const [interimVoiceText, setInterimVoiceText] = useState('');
+  const voiceRecognitionRef = useRef(null);
+  const voiceActiveRef = useRef(false);
+  const voiceRestartTimerRef = useRef(null);
+
+  // Smoothly auto-size chat composer height without ugly mobile scrollbars
+  useEffect(() => {
+    const el = chatInputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const nextHeight = Math.min(el.scrollHeight, 128);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 128 ? 'auto' : 'hidden';
+  }, [inputValue]);
+
+  const isUniversalMode = chatWindow === 'universal';
+  const activeChatSubject = isUniversalMode
+    ? UNIVERSAL_CHAT_META
+    : selectedSubject || UNIVERSAL_CHAT_META;
+  const activeChatId = isUniversalMode
+    ? UNIVERSAL_CHAT_ID
+    : selectedSubject?._id || UNIVERSAL_CHAT_ID;
 
   // Horizontal wheel scroll & overflow arrows for the Mentor top controls bar
   useEffect(() => {
@@ -224,16 +357,141 @@ export default function Mentor() {
       if (ro) ro.disconnect();
       window.removeEventListener('resize', updateScrollEdges);
     };
-  }, [selectedSubject, subjects.length, books.length, isAiConnected, messages.length, contextPanelOpen]);
+  }, [chatWindow, selectedSubject, subjects.length, books.length, isAiConnected, messages.length, contextPanelOpen]);
 
-  // Register Expressive Speech Listener (cleans up automatically on unmount)
+  // Register Expressive Speech Listener & Voice Typing Cleanup
   useEffect(() => {
     registerSpeechListener((st) => setSpeechState(st));
     return () => {
       stopSpeech();
       unregisterSpeechListener();
+      voiceActiveRef.current = false;
+      if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+      if (voiceRecognitionRef.current) {
+        try {
+          voiceRecognitionRef.current.abort();
+        } catch {}
+      }
     };
   }, []);
+
+  const stopVoiceTyping = useCallback((commitInterim = true) => {
+    voiceActiveRef.current = false;
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+    if (voiceRecognitionRef.current) {
+      try {
+        voiceRecognitionRef.current.stop();
+      } catch {}
+      voiceRecognitionRef.current = null;
+    }
+    if (commitInterim) {
+      setInterimVoiceText((prevInterim) => {
+        const cleaned = prevInterim.trim();
+        if (cleaned) {
+          setInputValue((prevInput) => (prevInput ? `${prevInput.trimEnd()} ${cleaned}` : cleaned));
+        }
+        return '';
+      });
+    } else {
+      setInterimVoiceText('');
+    }
+    setIsListening(false);
+  }, []);
+
+  const startVoiceTyping = useCallback(() => {
+    const SpeechRecognition =
+      typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    if (!SpeechRecognition) {
+      toast.error('Voice typing is not supported in this browser. Please use Chrome, Edge, or Safari.');
+      return;
+    }
+
+    stopSpeech();
+    voiceActiveRef.current = true;
+    if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+
+    try {
+      const rec = new SpeechRecognition();
+      rec.continuous = true;
+      rec.interimResults = true;
+
+      if (language === 'hindi' || language === 'hinglish') {
+        rec.lang = 'hi-IN';
+      } else {
+        const deviceLang = (typeof navigator !== 'undefined' && navigator.language) || 'en-IN';
+        rec.lang = deviceLang.startsWith('en') ? deviceLang : 'en-IN';
+      }
+
+      rec.onstart = () => {
+        setIsListening(true);
+      };
+
+      rec.onresult = (event) => {
+        let finalStr = '';
+        let interimStr = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const item = event.results[i];
+          if (item.isFinal) {
+            finalStr += item[0].transcript + ' ';
+          } else {
+            interimStr += item[0].transcript;
+          }
+        }
+        const cleanedFinal = finalStr.trim();
+        if (cleanedFinal) {
+          setInputValue((prev) => (prev ? `${prev.trimEnd()} ${cleanedFinal}` : cleanedFinal));
+        }
+        setInterimVoiceText(interimStr);
+      };
+
+      rec.onerror = (e) => {
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        console.warn('[Mentor Voice Typing]:', e.error);
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          voiceActiveRef.current = false;
+          setIsListening(false);
+          setInterimVoiceText('');
+          toast.error('Microphone access denied. Enable mic permission in browser settings.');
+        }
+      };
+
+      rec.onend = () => {
+        if (!voiceActiveRef.current) {
+          setIsListening(false);
+          return;
+        }
+        // Gracefully keep listening across natural thinking pauses
+        if (voiceRestartTimerRef.current) clearTimeout(voiceRestartTimerRef.current);
+        voiceRestartTimerRef.current = setTimeout(() => {
+          if (voiceActiveRef.current) {
+            try {
+              rec.start();
+            } catch {
+              voiceActiveRef.current = false;
+              setIsListening(false);
+            }
+          }
+        }, 250);
+      };
+
+      voiceRecognitionRef.current = rec;
+      rec.start();
+      toast.success('Listening... Speak your question clearly', { id: 'mentor-voice', duration: 1800 });
+    } catch (err) {
+      console.error('Voice typing start failed:', err);
+      voiceActiveRef.current = false;
+      setIsListening(false);
+      toast.error('Could not start microphone. Please try again.');
+    }
+  }, [language]);
+
+  const toggleVoiceTyping = useCallback(() => {
+    if (isListening) {
+      stopVoiceTyping(true);
+    } else {
+      startVoiceTyping();
+    }
+  }, [isListening, startVoiceTyping, stopVoiceTyping]);
 
   // Automatically show connect popup when visiting SANKALP AI while offline
   useEffect(() => {
@@ -242,23 +500,24 @@ export default function Mentor() {
     }
   }, [isAiConnected, searchParams]);
 
-  // Helper to build initial welcome message tailored to subject
-  const getSubjectWelcome = (subj) => ({
-    id: 'welcome',
-    role: 'assistant',
-    timestamp: new Date().toISOString(),
-    content: `Hello! I am **SANKALP AI**, your personal University Examination Mentor for **${subj ? subj.name : 'your course'}** (${subj?.code || 'SANKALP'}).
+  // Helper to build initial welcome message tailored to active chat window
+  const getSubjectWelcome = (subj, universal = isUniversalMode) => {
+    if (universal) {
+      return {
+        id: 'welcome',
+        role: 'assistant',
+        timestamp: new Date().toISOString(),
+        content: `Hi! Welcome to **SANKALP Universal Chat** — ask doubts on any topic, attach any PDF or photo to solve or evaluate, or switch to **Subject Chat** above for syllabus-wise prep.`,
+      };
+    }
 
-Select your preferred language, answer style, and marks format (2, 5, 10, or 15 marks) above.
-
-You can ask me to:
-- Explain complex theoretical topics with structured headings, diagrams & university exam style.
-- Formulate high-scoring model answers for 2, 5, 10, or 15 marks.
-- Solve previous-year examination questions with complete marking schemes.
-- Clarify difficult concepts, definitions, and doubts.
-
-*All your conversations for ${subj ? `**${subj.name}**` : 'this subject'} are automatically saved separately in IndexedDB on this browser.*`,
-  });
+    return {
+      id: 'welcome',
+      role: 'assistant',
+      timestamp: new Date().toISOString(),
+      content: `Hi! Ready to help with **${subj ? subj.name : 'this subject'}** (${subj?.code || 'SANKALP'}) — ask any topic, pick **No Marks** or **2M–15M** above, or attach files/photos to solve or evaluate.`,
+    };
+  };
 
   // Load subjects for current semester
   useEffect(() => {
@@ -270,11 +529,12 @@ You can ask me to:
           const list = res.data.data;
           setSubjects(list);
           const currentSub = useAppStore.getState().selectedSubject;
-          if (initialSubjectId && !initialSubjectAppliedRef.current) {
+          if (initialSubjectId && initialSubjectId !== 'universal' && initialSubjectId !== 'general' && !initialSubjectAppliedRef.current) {
             const found = list.find((s) => s._id === initialSubjectId);
             if (found) {
               initialSubjectAppliedRef.current = true;
               setSelectedSubject(found);
+              setChatWindow('subject');
             }
           } else if (!currentSub || !list.some((s) => s._id === currentSub._id)) {
             setSelectedSubject(list[0]);
@@ -287,11 +547,15 @@ You can ask me to:
     loadSubjects();
   }, [selectedSemester?._id, initialSubjectId, setSelectedSubject]);
 
-  // Load books for active subject
+  // Load books for active subject (cleared cleanly when in Universal Chat)
   useEffect(() => {
     setSelectedUnitNumber(null);
+    if (isUniversalMode || !selectedSubject?._id) {
+      setBooks([]);
+      setLearnByBook(false);
+      return;
+    }
     async function loadBooks() {
-      if (!selectedSubject?._id) return;
       try {
         const res = await publicApi.getSubjectBooks(selectedSubject._id);
         if (res.data?.success && res.data.data.length > 0) {
@@ -309,30 +573,43 @@ You can ask me to:
       }
     }
     loadBooks();
-  }, [selectedSubject?._id]);
+  }, [selectedSubject?._id, isUniversalMode]);
 
-  // Load chat history for active subject from IndexedDB
+  // Load chat history & browser-only local files for active chat window (Universal or Subject)
   useEffect(() => {
     let isCancelled = false;
     async function loadChat() {
-      const subjectId = selectedSubject?._id || 'general';
+      const targetId = activeChatId;
       prevMsgCountRef.current = 0;
       messageRefs.current = {};
       setHighlightedRange(null);
+      setPendingImages([]);
+      setFollowUpImages([]);
+      stopVoiceTyping(false);
       setDbLoading(true);
       try {
-        const saved = await getSubjectChat(subjectId);
+        const [saved, savedDocs] = await Promise.all([
+          getSubjectChat(targetId),
+          getSubjectLocalDocs(targetId),
+        ]);
         if (!isCancelled) {
+          const freshWelcome = getSubjectWelcome(activeChatSubject, isUniversalMode);
           if (saved && saved.length > 0) {
-            setMessages(saved);
+            const hydrated =
+              saved[0]?.id === 'welcome'
+                ? [freshWelcome, ...saved.slice(1)]
+                : saved;
+            setMessages(hydrated);
           } else {
-            setMessages([getSubjectWelcome(selectedSubject)]);
+            setMessages([freshWelcome]);
           }
+          setLocalDocs(Array.isArray(savedDocs) ? savedDocs : []);
         }
       } catch (err) {
-        console.error('Failed to load subject chat from IndexedDB:', err);
+        console.error('Failed to load chat from IndexedDB:', err);
         if (!isCancelled) {
-          setMessages([getSubjectWelcome(selectedSubject)]);
+          setMessages([getSubjectWelcome(activeChatSubject, isUniversalMode)]);
+          setLocalDocs([]);
         }
       } finally {
         if (!isCancelled) setDbLoading(false);
@@ -343,12 +620,12 @@ You can ask me to:
     return () => {
       isCancelled = true;
     };
-  }, [selectedSubject?._id]);
+  }, [activeChatId, isUniversalMode]);
 
-  // Load subject context when selectedSubject changes
+  // Load subject context when in Subject Chat mode
   useEffect(() => {
     async function loadContext() {
-      if (!selectedSubject) {
+      if (isUniversalMode || !selectedSubject) {
         setSubjectContext(null);
         return;
       }
@@ -387,14 +664,27 @@ You can ask me to:
     };
   }, [refreshSavedSubjects]);
 
-  // Trigger scroll-and-highlight to a specific message ID once mounted
+  // Scroll ONLY the internal chat feed container cleanly (never hijacking outer AppLayout / window scrollIntoView)
+  const scrollChatToBottom = useCallback((smooth = true) => {
+    const container = chatFeedRef.current;
+    if (!container) return;
+    container.scrollTo({
+      top: container.scrollHeight,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  }, []);
+
+  // Trigger scroll-and-highlight to a specific message ID strictly inside chatFeedRef
   const performJumpToMessage = useCallback((msgId, replyId = null) => {
     if (!msgId) return false;
     const targetKey = String(msgId);
     const el = messageRefs.current[targetKey];
-    if (!el) return false;
+    const container = chatFeedRef.current;
+    if (!el || !container) return false;
 
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const topOffset =
+      el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12;
+    container.scrollTo({ top: Math.max(0, topOffset), behavior: 'smooth' });
     if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
     setHighlightedRange({ userId: targetKey, replyId: replyId ? String(replyId) : null });
     highlightTimerRef.current = setTimeout(() => {
@@ -419,11 +709,11 @@ You can ask me to:
     }
 
     if (!suppressAutoScrollRef.current && messages.length > prevMsgCountRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      scrollChatToBottom(true);
     }
     prevMsgCountRef.current = messages.length;
     suppressAutoScrollRef.current = false;
-  }, [messages, dbLoading, performJumpToMessage]);
+  }, [messages, dbLoading, performJumpToMessage, scrollChatToBottom]);
 
   const persistSubjectMessages = async (subjectId, subjObj, nextMessages) => {
     const enrichedSubject = subjObj
@@ -452,9 +742,110 @@ For each and every topic listed above, do NOT skip or gloss over any topic. For 
 Ensure no topic is left undefined or superficially summarized. Start directly with the first topic.`;
   };
 
-  // Send message and persist to IndexedDB (with Local Response Caching in IndexedDB)
+  // Handle local PDF/Image/Text selection in browser (zero server upload)
+  const handleFilesSelected = async (fileList) => {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
+
+    const currentSubjectId = activeChatId;
+    setProcessingUpload(true);
+    const toastId = toast.loading(
+      files.length === 1 ? `Reading "${files[0].name}" locally...` : `Processing ${files.length} files locally...`
+    );
+
+    try {
+      const processed = [];
+      for (const file of files.slice(0, 5)) {
+        const item = await processBrowserAttachment(file);
+        processed.push(item);
+      }
+
+      const newImages = processed.filter((p) => p.kind === 'image');
+      const newDocs = processed.filter((p) => p.kind !== 'image');
+
+      if (newImages.length > 0) {
+        setPendingImages((prev) => [...prev, ...newImages].slice(0, 5));
+        setFollowUpImages([]);
+      }
+
+      if (newDocs.length > 0) {
+        setLocalDocs((prev) => {
+          const updated = [...prev, ...newDocs].slice(-4);
+          saveSubjectLocalDocs(currentSubjectId, updated);
+          return updated;
+        });
+      }
+
+      const scannedWarnings = newDocs.filter((d) => d.isScannedPdf).length;
+      if (scannedWarnings > 0) {
+        toast.success('Scanned PDF prepared with page vision previews (saved in browser only)', { id: toastId });
+      } else {
+        toast.success(
+          `Loaded ${processed.length} ${processed.length === 1 ? 'file' : 'files'} in your browser`,
+          { id: toastId }
+        );
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to read file in browser', { id: toastId });
+    } finally {
+      setProcessingUpload(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveLocalDoc = async (docId) => {
+    const currentSubjectId = activeChatId;
+    const updated = localDocs.filter((d) => d.id !== docId);
+    setLocalDocs(updated);
+    await saveSubjectLocalDocs(currentSubjectId, updated);
+  };
+
+  const handleRemovePendingImage = (imgId) => {
+    setPendingImages((prev) => prev.filter((img) => img.id !== imgId));
+  };
+
+  const handleRemoveFollowUpImage = (imgId) => {
+    setFollowUpImages((prev) => prev.filter((img) => img.id !== imgId));
+  };
+
+  const handlePasteAttachments = (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const files = items
+      .filter((item) => item.kind === 'file')
+      .map((item) => item.getAsFile())
+      .filter(Boolean);
+    if (files.length > 0) {
+      e.preventDefault();
+      handleFilesSelected(files);
+    }
+  };
+
+  const handleDropAttachments = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragActive(false);
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length > 0) {
+      handleFilesSelected(files);
+    }
+  };
+
+  // Send message and persist to IndexedDB (with Browser-Only Attachments + Optional Cache)
   const executePrompt = async (promptText, options = {}) => {
-    if (!promptText || !promptText.trim() || loading) return;
+    const effectiveAnswerStyle = options.answerStyleOverride || answerStyle;
+    const effectiveMarks = options.marksOverride !== undefined ? options.marksOverride : marksFormat;
+    const hasPendingImages = pendingImages.length > 0;
+    const hasLocalDocs = localDocs.length > 0;
+
+    let cleanPrompt = (promptText || '').trim();
+    if (!cleanPrompt && (hasPendingImages || hasLocalDocs)) {
+      cleanPrompt =
+        effectiveAnswerStyle === 'evaluate'
+          ? 'Evaluate and grade my uploaded answer/solution carefully with mistakes, missing points, and improved answer.'
+          : 'Read my uploaded file(s)/image(s) carefully and answer or solve them clearly.';
+    }
+
+    if (!cleanPrompt || loading || processingUpload) return;
 
     if (!isAiConnected) {
       setConnectModalOpen(true);
@@ -463,15 +854,60 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     }
 
     const forceFresh = options.forceFresh || false;
-    const currentSubjectId = selectedSubject?._id || 'general';
+    const currentSubjectId = activeChatId;
+    const targetSubjectObj = activeChatSubject;
+
+    // Collect ephemeral images from pending queue, follow-up photo context, or scanned/diagram PDF pages
+    const activeTurnImages = pendingImages.length > 0 ? pendingImages : followUpImages;
+    const scannedPdfImages = localDocs.flatMap((d) =>
+      Array.isArray(d.scannedPageImages) ? d.scannedPageImages : []
+    );
+    const attachedImagesForApi = [
+      ...activeTurnImages.map((img) => ({ name: img.name, dataUrl: img.dataUrl })),
+      ...scannedPdfImages,
+    ].slice(0, 5);
+
+    const uploadedDocsForApi = localDocs.map((d) => ({
+      id: d.id,
+      name: d.name,
+      kind: d.kind,
+      pageCount: d.pageCount,
+      wordCount: d.wordCount || 0,
+      extractedText: d.extractedText,
+    }));
+
+    // Compact metadata stored only inside browser IndexedDB chat history
+    const messageAttachments = [
+      ...pendingImages.map((img) => ({
+        id: img.id,
+        kind: 'image',
+        name: img.name,
+        size: img.size,
+        previewUrl: img.previewUrl || img.dataUrl,
+      })),
+      ...(hasPendingImages || hasLocalDocs || options.includeDocChips
+        ? localDocs.map((d) => ({
+            id: d.id,
+            kind: d.kind,
+            name: d.name,
+            pageCount: d.pageCount,
+            wordCount: d.wordCount || 0,
+            isScannedPdf: !!d.isScannedPdf,
+            size: d.size,
+            previewUrl: d.previewUrl || null,
+          }))
+        : []),
+    ];
+
     const userMsg = {
       id: Date.now().toString(),
       role: 'user',
-      content: promptText.trim(),
+      content: cleanPrompt,
       timestamp: new Date().toISOString(),
-      marksFormat,
-      answerStyle,
+      marksFormat: effectiveMarks,
+      answerStyle: effectiveAnswerStyle,
       language,
+      ...(messageAttachments.length > 0 ? { attachments: messageAttachments } : {}),
       ...(options.promptType ? { promptType: options.promptType } : {}),
       ...(options.unitNumber != null ? { unitNumber: options.unitNumber } : {}),
       ...(options.unitName ? { unitName: options.unitName } : {}),
@@ -481,51 +917,59 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setInputValue('');
+    if (pendingImages.length > 0) {
+      setFollowUpImages(pendingImages.slice(0, 2));
+      setPendingImages([]);
+    }
     setLoading(true);
 
     // Save user message immediately to IndexedDB
-    await persistSubjectMessages(currentSubjectId, selectedSubject, newMessages);
+    await persistSubjectMessages(currentSubjectId, targetSubjectObj, newMessages);
 
-    // Compute deterministic cache key for this prompt and academic settings
+    const hasAttachmentsContext = uploadedDocsForApi.length > 0 || attachedImagesForApi.length > 0;
+    const marksBadgeText = effectiveMarks ? `${effectiveMarks} Marks` : 'Open Answer';
+
+    // Compute deterministic cache key for text-only academic queries
     const cacheKey = buildResponseCacheKey({
-      subjectId: selectedSubject?._id,
-      unitNumber: selectedUnitNumber,
-      marksFormat,
-      answerStyle,
+      subjectId: currentSubjectId,
+      unitNumber: isUniversalMode ? null : selectedUnitNumber,
+      marksFormat: effectiveMarks,
+      answerStyle: effectiveAnswerStyle,
       language,
-      learnByBook,
-      bookId: selectedBookId,
-      prompt: promptText,
+      learnByBook: isUniversalMode ? false : learnByBook,
+      bookId: isUniversalMode ? '' : selectedBookId,
+      prompt: cleanPrompt,
     });
 
-    // 1. Check local IndexedDB response cache first (0ms, 0 Groq tokens used)
-    if (!forceFresh) {
+    // 1. Check local IndexedDB response cache first when no uploaded files/images are active
+    if (!forceFresh && !hasAttachmentsContext) {
       try {
         const cached = await getCachedResponse(cacheKey);
         if (cached && cached.content) {
-          const activeBook = books.find((b) => b._id === selectedBookId);
+          const activeBook = isUniversalMode ? null : books.find((b) => b._id === selectedBookId);
           const assistantMsg = {
             id: (Date.now() + 1).toString(),
             role: 'assistant',
             content: cached.content,
             timestamp: cached.savedAt || new Date().toISOString(),
-            marksFormat,
-            learnByBook: Boolean(learnByBook),
+            marksFormat: effectiveMarks,
+            answerStyle: effectiveAnswerStyle,
+            learnByBook: Boolean(!isUniversalMode && learnByBook),
             bookTitle: activeBook?.title || null,
             isCached: true,
             cacheKey,
-            cachedPrompt: promptText.trim(),
+            cachedPrompt: cleanPrompt,
           };
 
           const finalMessages = [...newMessages, assistantMsg];
           setMessages(finalMessages);
-          await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
+          await persistSubjectMessages(currentSubjectId, targetSubjectObj, finalMessages);
 
           // Save to local study history
           const historyItem = {
             title: userMsg.content.substring(0, 45),
-            subtitle: `${selectedSubject?.name || 'Subject'} • ${marksFormat} Marks (Cached)`,
-            link: `/mentor?subjectId=${currentSubjectId}`,
+            subtitle: `${targetSubjectObj?.name || 'Universal Chat'} • ${marksBadgeText} (Cached)`,
+            link: isUniversalMode ? '/mentor' : `/mentor?subjectId=${currentSubjectId}`,
             timestamp: new Date().toISOString(),
           };
           const existing = JSON.parse(localStorage.getItem('sankalp_study_history') || '[]');
@@ -553,49 +997,55 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       const res = await aiApi.chat({
         apiKey: groqApiKey,
         model: groqModel,
-        subjectId: selectedSubject?._id,
+        subjectId: isUniversalMode ? null : selectedSubject?._id,
         language,
-        answerStyle,
-        marksFormat,
+        answerStyle: effectiveAnswerStyle,
+        marksFormat: effectiveMarks,
         messages: apiMessages,
-        learnByBook,
-        bookId: selectedBookId,
+        learnByBook: isUniversalMode ? false : learnByBook,
+        bookId: isUniversalMode ? '' : selectedBookId,
+        uploadedDocs: uploadedDocsForApi,
+        attachedImages: attachedImagesForApi,
       });
 
       if (res.data?.success) {
-        const activeBook = books.find((b) => b._id === selectedBookId);
+        const activeBook = isUniversalMode ? null : books.find((b) => b._id === selectedBookId);
         const content = res.data.data.message.content;
         const assistantMsg = {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
           content,
           timestamp: new Date().toISOString(),
-          marksFormat,
-          learnByBook: Boolean(learnByBook),
+          marksFormat: effectiveMarks,
+          answerStyle: effectiveAnswerStyle,
+          learnByBook: Boolean(!isUniversalMode && learnByBook),
           bookTitle: activeBook?.title || null,
           isCached: false,
-          cacheKey,
-          cachedPrompt: promptText.trim(),
+          ...(hasAttachmentsContext ? {} : { cacheKey, cachedPrompt: cleanPrompt }),
         };
 
         const finalMessages = [...newMessages, assistantMsg];
         setMessages(finalMessages);
 
         // Save updated conversation to IndexedDB
-        await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
+        await persistSubjectMessages(currentSubjectId, targetSubjectObj, finalMessages);
 
-        // Persist response to IndexedDB cache for instant re-retrieval
-        await saveCachedResponse(cacheKey, {
-          content,
-          model: res.data.data.model,
-          savedAt: new Date().toISOString(),
-        }, currentSubjectId);
+        // Persist text-only responses to IndexedDB cache for instant re-retrieval
+        if (!hasAttachmentsContext) {
+          await saveCachedResponse(cacheKey, {
+            content,
+            model: res.data.data.model,
+            savedAt: new Date().toISOString(),
+          }, currentSubjectId);
+        }
 
         // Save to local study history
         const historyItem = {
           title: userMsg.content.substring(0, 45),
-          subtitle: `${selectedSubject?.name || 'Subject'} • ${marksFormat} Marks`,
-          link: `/mentor?subjectId=${currentSubjectId}`,
+          subtitle: `${targetSubjectObj?.name || 'Universal Chat'} • ${
+            effectiveAnswerStyle === 'evaluate' ? 'Evaluated' : marksBadgeText
+          }`,
+          link: isUniversalMode ? '/mentor' : `/mentor?subjectId=${currentSubjectId}`,
           timestamp: new Date().toISOString(),
         };
         const existing = JSON.parse(localStorage.getItem('sankalp_study_history') || '[]');
@@ -612,15 +1062,26 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       };
       const finalMessages = [...newMessages, errMsg];
       setMessages(finalMessages);
-      await persistSubjectMessages(currentSubjectId, selectedSubject, finalMessages);
+      await persistSubjectMessages(currentSubjectId, targetSubjectObj, finalMessages);
     } finally {
       setLoading(false);
     }
   };
 
   const handleSendMessage = () => {
-    const trimmed = inputValue.trim();
-    if (!trimmed) return;
+    const trailingVoice = interimVoiceText.trim();
+    const combinedPrompt = trailingVoice
+      ? inputValue.trim()
+        ? `${inputValue.trim()} ${trailingVoice}`
+        : trailingVoice
+      : inputValue;
+
+    if (isListening) {
+      stopVoiceTyping(false);
+    }
+
+    const trimmed = combinedPrompt.trim();
+    if (!trimmed && pendingImages.length === 0 && localDocs.length === 0) return;
 
     let meta = {};
     const pendingMeta = pendingPromptMetaRef.current;
@@ -639,7 +1100,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       pendingPromptMetaRef.current = null;
     }
 
-    executePrompt(inputValue, meta);
+    if (localDocs.length > 0) {
+      meta.includeDocChips = true;
+    }
+    executePrompt(combinedPrompt, meta);
   };
 
   const handleExplainFullUnit = (u) => {
@@ -675,27 +1139,32 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     ? selectedSubject.units.find((u) => u.number === selectedUnitNumber)
     : null;
 
-  // Clear chat for current subject only
+  // Clear chat & browser-stored files for current active chat window only
   const handleClearChat = async () => {
-    const currentSubjectId = selectedSubject?._id || 'general';
+    const currentSubjectId = activeChatId;
     await clearSubjectChat(currentSubjectId);
-    setMessages([getSubjectWelcome(selectedSubject)]);
+    await clearSubjectLocalDocs(currentSubjectId);
+    setMessages([getSubjectWelcome(activeChatSubject, isUniversalMode)]);
+    setLocalDocs([]);
+    setPendingImages([]);
+    setFollowUpImages([]);
     setHighlightedRange(null);
     refreshSavedSubjects();
-    toast.success(`Chat history cleared for ${selectedSubject?.name || 'this subject'}`);
+    toast.success(`Chat & browser files cleared for ${activeChatSubject?.name || 'this chat'}`);
   };
 
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
-  // Export current subject chat to PDF
+  // Export current chat transcript to PDF
   const handleExportChat = async () => {
     if (userQCount === 0) return;
     setExportingPdf(true);
     const toastId = toast.loading('Generating Mentorship Transcript PDF...');
     try {
       await exportChatToPdf(
-        selectedSubject?.name || 'General Subject',
-        selectedSubject?.code || 'N/A',
+        activeChatSubject?.name || 'Universal Chat',
+        activeChatSubject?.code || 'ALL',
         messages
       );
       toast.success('Mentorship transcript exported as PDF!', { id: toastId });
@@ -708,7 +1177,25 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     }
   };
 
-  // Open all subjects / Q&A history modal
+  // Share current chat transcript PDF via WhatsApp
+  const handleShareChatWhatsApp = async () => {
+    if (userQCount === 0 || sharingWhatsapp) return;
+    setSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportChatToPdf(
+          activeChatSubject?.name || 'Universal Chat',
+          activeChatSubject?.code || 'ALL',
+          messages,
+          { returnArtifact: true }
+        )
+      );
+    } finally {
+      setSharingWhatsapp(false);
+    }
+  };
+
+  // Open all chats / Q&A history modal
   const handleOpenHistoryModal = async (preferredTab = 'current') => {
     try {
       const chats = await getAllSubjectChats();
@@ -718,20 +1205,24 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       setHistoryModalTab(nextTab);
       setHistoryTypeFilter('all');
       setHistorySearch('');
-      setExpandedHistorySubjectId(selectedSubject?._id || 'general');
+      setExpandedHistorySubjectId(activeChatId);
       setHistoryModalOpen(true);
     } catch (err) {
       toast.error('Failed to retrieve saved subject chats');
     }
   };
 
-  // Delete chat history for a specific subject from modal
+  // Delete chat history & browser-stored files for a specific chat from modal
   const handleDeleteFromHistory = async (subId, subName, e) => {
     e.stopPropagation();
     await clearSubjectChat(subId);
+    await clearSubjectLocalDocs(subId);
     setSavedSubjectsList((prev) => prev.filter((item) => item.subject_id !== subId));
-    if (selectedSubject?._id === subId) {
-      setMessages([getSubjectWelcome(selectedSubject)]);
+    if (activeChatId === subId) {
+      setMessages([getSubjectWelcome(activeChatSubject, isUniversalMode)]);
+      setLocalDocs([]);
+      setPendingImages([]);
+      setFollowUpImages([]);
       setHighlightedRange(null);
     }
     toast.success(`Chat history removed for ${subName}`);
@@ -792,9 +1283,9 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     });
   };
 
-  // Switch to any saved subject (even across semesters/courses) & optionally jump to a specific Q&A
+  // Switch to any saved chat window (Universal or Subject across semesters) & optionally jump to a specific Q&A
   const handleSelectSubjectFromHistory = async (subId, item = null, promptItem = null) => {
-    const activeSubId = selectedSubject?._id || 'general';
+    const activeSubId = activeChatId;
     if (subId === activeSubId) {
       if (promptItem) {
         handleJumpToCurrentMessage(promptItem);
@@ -805,6 +1296,24 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           setContextPanelOpen(false);
         }
       }
+      return;
+    }
+
+    if (subId === UNIVERSAL_CHAT_ID || subId === 'general') {
+      if (promptItem?.id) {
+        pendingJumpRef.current = { msgId: promptItem.id, replyId: promptItem.replyId || null };
+      }
+      setLearnByBook(false);
+      setChatWindow('universal');
+      setHistoryModalOpen(false);
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setContextPanelOpen(false);
+      }
+      toast.success(
+        promptItem
+          ? `Jumped to Q${promptItem.qNumber} in Universal Chat`
+          : 'Switched to Universal Chat'
+      );
       return;
     }
 
@@ -833,6 +1342,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
       setSelectedSemester(targetSem);
     }
     setSelectedSubject(targetSub);
+    setChatWindow('subject');
 
     setHistoryModalOpen(false);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -856,7 +1366,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     const bookmarks = JSON.parse(localStorage.getItem('sankalp_bookmarked_answers') || '[]');
     bookmarks.unshift({
       id: Date.now(),
-      subject: selectedSubject?.name || 'General',
+      subject: activeChatSubject?.name || 'Universal Chat',
       answer: text,
       date: new Date().toISOString(),
     });
@@ -900,7 +1410,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         showAnalogy: !msg.showAnalogy,
       };
       setMessages(updated);
-      await persistSubjectMessages(selectedSubject?._id || 'general', selectedSubject, updated);
+      await persistSubjectMessages(activeChatId, activeChatSubject, updated);
       return;
     }
 
@@ -916,7 +1426,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         .slice(0, index)
         .reverse()
         .find((m) => m.role === 'user');
-      const topic = prevUserMsg ? prevUserMsg.content : selectedSubject?.name || 'Academic Concept';
+      const topic = prevUserMsg ? prevUserMsg.content : activeChatSubject?.name || 'Academic Concept';
 
       const res = await aiApi.generateAnalogy({
         apiKey: groqApiKey,
@@ -934,7 +1444,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           showAnalogy: true,
         };
         setMessages(updated);
-        await persistSubjectMessages(selectedSubject?._id || 'general', selectedSubject, updated);
+        await persistSubjectMessages(activeChatId, activeChatSubject, updated);
         toast.success('Desi real-life analogy generated!');
       } else {
         toast.error('Could not generate analogy');
@@ -946,10 +1456,10 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     }
   };
 
-  // Count user questions & build prompt jump index for this subject
+  // Count user questions & build prompt jump index for this active chat window
   const currentChatPrompts = useMemo(
-    () => extractPromptSummaries(messages, selectedSubject?.units || []),
-    [messages, selectedSubject?.units]
+    () => extractPromptSummaries(messages, isUniversalMode ? [] : selectedSubject?.units || []),
+    [messages, isUniversalMode, selectedSubject?.units]
   );
   const userQCount = currentChatPrompts.length;
   const unitQCount = useMemo(
@@ -1202,7 +1712,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
     return (
       <div className="space-y-2.5">
         {filteredSavedSubjects.map((item) => {
-          const isCurrent = (selectedSubject?._id || 'general') === item.subject_id;
+          const isCurrent = activeChatId === item.subject_id;
           const allPrompts = item.prompts || [];
           const matchingPrompts = query
             ? [...allPrompts]
@@ -1324,13 +1834,24 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               <img src="/mascot/owl-avatar.jpg" alt="SANKALP AI" className="w-full h-full object-cover" />
             </div>
             <select
-              value={selectedSubject?._id || ''}
+              value={isUniversalMode ? UNIVERSAL_CHAT_ID : selectedSubject?._id || UNIVERSAL_CHAT_ID}
               onChange={(e) => {
-                const s = subjects.find((x) => x._id === e.target.value);
-                if (s) setSelectedSubject(s);
+                const val = e.target.value;
+                if (val === UNIVERSAL_CHAT_ID) {
+                  setChatWindow('universal');
+                  setLearnByBook(false);
+                } else {
+                  const s = subjects.find((x) => x._id === val);
+                  if (s) setSelectedSubject(s);
+                  setChatWindow('subject');
+                }
               }}
+              aria-label="Select Universal Chat or Subject Chat"
               className="min-w-0 flex-1 bg-transparent text-xs font-extrabold text-gray-950 dark:text-white focus:outline-none truncate pr-1"
             >
+              <option value={UNIVERSAL_CHAT_ID} className="dark:bg-neutral-950 text-sky-600 dark:text-sky-400 font-bold">
+                Universal Chat (All Topics &amp; Files)
+              </option>
               {subjects.map((s) => (
                 <option key={s._id} value={s._id} className="dark:bg-neutral-950 text-gray-900 dark:text-gray-100">
                   {s.code} - {s.name}
@@ -1361,8 +1882,21 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               }`}
               title="Toggle marks, language & book options"
             >
-              <span>{marksFormat}M</span>
+              <span>{marksFormat ? `${marksFormat}M` : 'No Marks'}</span>
               <ChevronDown className={`w-3 h-3 transition-transform ${mobileControlsOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAnswerStyle((prev) => (prev === 'evaluate' ? 'exam' : 'evaluate'))}
+              className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
+                answerStyle === 'evaluate'
+                  ? 'bg-emerald-600 border-emerald-500 text-white'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+              title={answerStyle === 'evaluate' ? 'Evaluate Mode ON (click to switch back)' : 'Switch to Evaluate Answer Mode'}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
             </button>
 
             <button
@@ -1417,21 +1951,34 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         {mobileControlsOpen && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-2.5 pb-2 pt-1 border-t border-gray-100 dark:border-neutral-800/80 touch-pan-x">
             <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-neutral-900 p-0.5 rounded-full border border-gray-200/80 dark:border-neutral-800 shrink-0">
-              {MARKS_OPTIONS.map((m) => (
+              {MENTOR_MARKS_OPTIONS.map((m) => (
                 <button
-                  key={m}
+                  key={m === null ? 'no-marks' : m}
                   type="button"
                   onClick={() => setMarksFormat(m)}
                   className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-all cursor-pointer ${
                     marksFormat === m
-                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      ? 'bg-sky-600 text-white shadow-2xs'
                       : 'text-gray-600 dark:text-gray-400'
                   }`}
                 >
-                  {m}M
+                  {m === null ? 'No Marks' : `${m}M`}
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setAnswerStyle((prev) => (prev === 'evaluate' ? 'exam' : 'evaluate'))}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold border shrink-0 cursor-pointer ${
+                answerStyle === 'evaluate'
+                  ? 'bg-emerald-600 border-emerald-500 text-white'
+                  : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300'
+              }`}
+            >
+              <ClipboardCheck className="w-3 h-3" />
+              <span>{answerStyle === 'evaluate' ? 'Evaluate ON' : 'Evaluate'}</span>
+            </button>
 
             {books.length > 0 && (
               <button
@@ -1448,7 +1995,39 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </button>
             )}
 
-            {selectedSubject?.units?.length > 0 && (
+            {/* Quick Window Switcher inside Mobile Strip */}
+            <div className="flex items-center gap-0.5 bg-gray-100 dark:bg-neutral-900 p-0.5 rounded-full border border-gray-200/80 dark:border-neutral-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setChatWindow('universal');
+                  setLearnByBook(false);
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-all cursor-pointer ${
+                  isUniversalMode ? 'bg-sky-600 text-white shadow-2xs' : 'text-gray-600 dark:text-gray-400'
+                }`}
+              >
+                <Globe className="w-3 h-3" />
+                <span>Universal</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!selectedSubject && subjects.length > 0) setSelectedSubject(subjects[0]);
+                  setChatWindow('subject');
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold transition-all cursor-pointer ${
+                  !isUniversalMode
+                    ? 'bg-gray-950 dark:bg-white text-white dark:text-black shadow-2xs'
+                    : 'text-gray-600 dark:text-gray-400'
+                }`}
+              >
+                <BookOpen className="w-3 h-3" />
+                <span>Subject</span>
+              </button>
+            </div>
+
+            {!isUniversalMode && selectedSubject?.units?.length > 0 && (
               <select
                 value={selectedUnitNumber || ''}
                 onChange={(e) => {
@@ -1502,6 +2081,17 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
             <button
               type="button"
+              onClick={handleShareChatWhatsApp}
+              disabled={userQCount === 0 || sharingWhatsapp}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366] hover:bg-[#1fb858] text-white text-[10.5px] font-bold disabled:opacity-40 shrink-0 cursor-pointer"
+              title="Share AI Mentor Transcript PDF on WhatsApp"
+            >
+              {sharingWhatsapp ? <Loader2 className="w-3 h-3 animate-spin" /> : <WhatsAppIcon className="w-3 h-3" />}
+              <span>Share</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setConfirmClearOpen(true)}
               disabled={userQCount === 0}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-[10.5px] font-semibold text-red-500 disabled:opacity-40 shrink-0 cursor-pointer"
@@ -1538,17 +2128,66 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             }`}
           >
             <div className="flex items-center gap-1.5 sm:gap-2 text-xs shrink-0">
-          {/* Subject Selector */}
-          <div className="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 shrink-0">
-            <BookOpen className="w-3.5 h-3.5 text-indigo-500" />
-            <select
-              value={selectedSubject?._id || ''}
-              onChange={(e) => {
-                const s = subjects.find((x) => x._id === e.target.value);
-                if (s) setSelectedSubject(s);
+          {/* Chat Window Switcher: Universal Chat (Default) vs Subject Chat */}
+          <div className="flex items-center gap-0.5 p-0.5 rounded-xl md:rounded-full bg-gray-100 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setChatWindow('universal');
+                setLearnByBook(false);
               }}
-              className="bg-transparent font-semibold text-gray-800 dark:text-gray-200 focus:outline-none cursor-pointer max-w-[150px] sm:max-w-[220px] truncate"
+              className={`inline-flex items-center gap-1.5 px-2.5 md:px-3 py-1 rounded-lg md:rounded-full text-xs font-bold transition-all cursor-pointer ${
+                isUniversalMode
+                  ? 'bg-sky-600 text-white shadow-2xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+              }`}
+              title="Universal Chat Window — Default open workspace for any topic, PDF, or question"
             >
+              <Globe className="w-3.5 h-3.5 shrink-0" />
+              <span>Universal Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!selectedSubject && subjects.length > 0) {
+                  setSelectedSubject(subjects[0]);
+                }
+                setChatWindow('subject');
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 md:px-3 py-1 rounded-lg md:rounded-full text-xs font-bold transition-all cursor-pointer ${
+                !isUniversalMode
+                  ? 'bg-gray-950 dark:bg-white text-white dark:text-black shadow-2xs'
+                  : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white'
+              }`}
+              title="Subject Chat Window — Pick any subject below for syllabus & textbook prep"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>Subject Chat</span>
+            </button>
+          </div>
+
+          {/* Subject Selector (Switches smoothly into Subject Chat when a subject is selected) */}
+          <div className="flex items-center gap-1.5 px-2.5 md:px-3 py-1.5 rounded-xl md:rounded-full bg-gray-50 dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 shrink-0">
+            <BookOpen className={`w-3.5 h-3.5 ${isUniversalMode ? 'text-gray-400' : 'text-sky-600 dark:text-sky-400'}`} />
+            <select
+              value={isUniversalMode ? UNIVERSAL_CHAT_ID : selectedSubject?._id || UNIVERSAL_CHAT_ID}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === UNIVERSAL_CHAT_ID) {
+                  setChatWindow('universal');
+                  setLearnByBook(false);
+                } else {
+                  const s = subjects.find((x) => x._id === val);
+                  if (s) setSelectedSubject(s);
+                  setChatWindow('subject');
+                }
+              }}
+              aria-label="Select chat window or subject"
+              className="bg-transparent font-semibold text-gray-800 dark:text-gray-200 focus:outline-none cursor-pointer max-w-[155px] sm:max-w-[220px] truncate"
+            >
+              <option value={UNIVERSAL_CHAT_ID} className="dark:bg-neutral-950 text-sky-600 dark:text-sky-400 font-bold">
+                Select Subject (Universal Active)
+              </option>
               {subjects.map((s) => (
                 <option key={s._id} value={s._id} className="dark:bg-neutral-950 text-gray-900 dark:text-gray-100">
                   {s.code} - {s.name}
@@ -1557,8 +2196,8 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             </select>
           </div>
 
-          {/* Unit Focus Selector */}
-          {selectedSubject?.units?.length > 0 && (
+          {/* Unit Focus Selector (Subject Chat Mode only) */}
+          {!isUniversalMode && selectedSubject?.units?.length > 0 && (
             <select
               value={selectedUnitNumber || ''}
               onChange={(e) => {
@@ -1609,24 +2248,39 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             ))}
           </select>
 
-          {/* Marks Format */}
+          {/* Marks Format (Includes No Marks / Auto Option) */}
           <div className="flex items-center gap-0.5 bg-gray-100/80 dark:bg-neutral-900 p-1 rounded-xl md:rounded-full border border-gray-200 dark:border-neutral-800">
-            {MARKS_OPTIONS.map((m) => (
+            {MENTOR_MARKS_OPTIONS.map((m) => (
               <button
-                key={m}
+                key={m === null ? 'no-marks' : m}
                 onClick={() => setMarksFormat(m)}
+                title={m === null ? 'Answer naturally without fixed mark length' : `${m}-Mark answer structure`}
                 className={`px-2 md:px-2.5 py-0.5 rounded-lg md:rounded-full text-xs font-bold transition-all cursor-pointer ${marksFormat === m
-                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    ? 'bg-sky-600 text-white shadow-2xs'
                     : 'text-gray-500 hover:text-gray-900 dark:hover:text-gray-200'
                   }`}
               >
-                {m}M
+                {m === null ? 'No Marks' : `${m}M`}
               </button>
             ))}
           </div>
 
-          {/* Learn by Book Mode Pill */}
-          {books.length > 0 ? (
+          {/* 1-Click Evaluate / Grade Answer Toggle */}
+          <button
+            type="button"
+            onClick={() => setAnswerStyle((prev) => (prev === 'evaluate' ? 'exam' : 'evaluate'))}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl md:rounded-full text-xs font-bold border transition-all cursor-pointer ${answerStyle === 'evaluate'
+                ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+                : 'bg-gray-50 dark:bg-neutral-900 border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-neutral-800'
+              }`}
+            title="Evaluate & grade your handwritten/uploaded answer with examiner score and missing points"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>{answerStyle === 'evaluate' ? 'Evaluate ON' : 'Evaluate'}</span>
+          </button>
+
+          {/* Learn by Book Mode Pill (Subject Chat Mode only) */}
+          {!isUniversalMode && books.length > 0 && (
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => setLearnByBook(!learnByBook)}
@@ -1657,15 +2311,6 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                 </select>
               )}
             </div>
-          ) : (
-            <Link
-              to="/library"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-neutral-900 border border-transparent dark:border-neutral-800 text-[11px] font-medium text-gray-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
-              title="Upload textbooks in Admin to enable Learn by Book"
-            >
-              <BookOpen className="w-3 h-3" />
-              <span>No Books</span>
-            </Link>
           )}
         </div>
 
@@ -1708,6 +2353,22 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               <Download className="w-3.5 h-3.5 text-indigo-500" />
             )}
             <span className="hidden xl:inline">{exportingPdf ? 'Exporting...' : 'Export PDF'}</span>
+          </button>
+
+          {/* Share Transcript PDF on WhatsApp */}
+          <button
+            type="button"
+            onClick={handleShareChatWhatsApp}
+            disabled={userQCount === 0 || sharingWhatsapp}
+            className="p-1.5 sm:px-2.5 md:px-3 sm:py-1.5 rounded-xl md:rounded-full bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-bold disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 cursor-pointer"
+            title="Share this subject's chat transcript PDF on WhatsApp"
+          >
+            {sharingWhatsapp ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <WhatsAppIcon className="w-3.5 h-3.5" />
+            )}
+            <span className="hidden xl:inline">Share PDF</span>
           </button>
 
           {/* Clear Subject Chat */}
@@ -1780,7 +2441,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
             title="Toggle Subject Units & High-Yield Topics"
           >
             <Layers className="w-3.5 h-3.5 text-indigo-500" />
-            <span className="hidden sm:inline">Syllabus</span>
+            <span className="hidden sm:inline">{isUniversalMode ? 'Subjects Hub' : 'Syllabus'}</span>
           </button>
         </div>
           </div>
@@ -1800,8 +2461,33 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
       {/* Main Chat & Context Panel Area */}
       <div className="flex-1 min-w-0 flex overflow-hidden">
-        {/* Chat Stream */}
-        <div className="flex-1 min-w-0 flex flex-col h-full bg-[#F7F8FC] dark:bg-black relative overflow-hidden">
+        {/* Chat Stream (Supports Drag & Drop of PDFs / Images) */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            if (!isDragActive) setIsDragActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              setIsDragActive(false);
+            }
+          }}
+          onDrop={handleDropAttachments}
+          className="flex-1 min-w-0 flex flex-col h-full bg-[#F7F8FC] dark:bg-black relative overflow-hidden"
+        >
+          {isDragActive && (
+            <div className="absolute inset-3 z-30 rounded-3xl border-2 border-dashed border-sky-500 bg-sky-50/90 dark:bg-sky-950/85 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-center p-6 pointer-events-none">
+              <div className="w-12 h-12 rounded-2xl bg-sky-600 text-white flex items-center justify-center shadow-lg">
+                <Paperclip className="w-6 h-6" />
+              </div>
+              <p className="text-sm font-extrabold text-gray-950 dark:text-white">
+                Drop PDF or Image Here
+              </p>
+              <p className="text-xs text-gray-600 dark:text-gray-300">
+                Processed locally and stored only inside your browser
+              </p>
+            </div>
+          )}
           {dbLoading ? (
             <div className="flex-1 flex items-center justify-center">
               <div className="flex flex-col items-center gap-2 text-gray-400 text-xs">
@@ -1810,7 +2496,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 md:p-6 w-full">
+            <div ref={chatFeedRef} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-2 md:p-6 w-full">
               <div className="max-w-4xl mx-auto w-full space-y-2.5 md:space-y-6">
                 {/* Unit-Specific Masterclass Focus Banner */}
                 {activeUnit && (
@@ -1880,7 +2566,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                         if (el) messageRefs.current[anchorId] = el;
                       }}
                       data-msg-id={anchorId}
-                      className={`scroll-mt-3 flex gap-2.5 sm:gap-3.5 w-full transition-all duration-300 ${isUser ? 'justify-end' : 'justify-start'
+                      className={`scroll-mt-3 flex gap-2.5 sm:gap-3.5 w-full transition-colors duration-300 ${isUser ? 'justify-end' : 'justify-start'
                         }`}
                     >
                       {!isUser && (
@@ -1910,21 +2596,81 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                               </span>
                             </div>
                             <span className="text-[10px] font-mono text-gray-400 dark:text-neutral-500">
-                              {msg.marksFormat ? `${msg.marksFormat}M` : 'Exam Guide'}
+                              {msg.answerStyle === 'evaluate'
+                                ? 'Evaluated'
+                                : msg.marksFormat
+                                  ? `${msg.marksFormat}M`
+                                  : 'No Marks'}
                             </span>
                           </div>
                         )}
                         {/* Meta header for user message */}
-                        {isUser && msg.marksFormat && (
+                        {isUser && (
                           <div className="flex items-center gap-2 mb-1 text-[10px] sm:text-[11px] text-neutral-300 dark:text-neutral-600">
-                            <span className="font-bold">{msg.marksFormat} Marks Target</span>
+                            <span className="font-bold">
+                              {msg.answerStyle === 'evaluate'
+                                ? 'Evaluate Mode'
+                                : msg.marksFormat
+                                  ? `${msg.marksFormat} Marks Target`
+                                  : 'Open Answer'}
+                            </span>
                             <span>&bull;</span>
                             <span className="capitalize">{msg.language || 'English'}</span>
                           </div>
                         )}
 
                         {isUser ? (
-                          <p className="text-[13px] sm:text-sm font-medium whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                          <div className="space-y-2">
+                            {Array.isArray(msg.attachments) && msg.attachments.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {msg.attachments.map((att) => {
+                                  if (att.kind === 'image' && att.previewUrl) {
+                                    return (
+                                      <button
+                                        key={att.id}
+                                        type="button"
+                                        onClick={() => setLightboxImage({ src: att.previewUrl, name: att.name })}
+                                        className="group relative rounded-2xl overflow-hidden border border-white/20 dark:border-black/15 bg-black/20 dark:bg-black/5 cursor-zoom-in shadow-xs"
+                                        title={`Inspect ${att.name}`}
+                                      >
+                                        <img
+                                          src={att.previewUrl}
+                                          alt={att.name}
+                                          className="w-20 h-20 sm:w-24 sm:h-24 object-cover transition-transform duration-200 group-hover:scale-105"
+                                        />
+                                        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                                          <Eye className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                        </span>
+                                      </button>
+                                    );
+                                  }
+
+                                  const meta = getDocMeta(att.kind);
+                                  const DocIcon = meta.Icon;
+                                  return (
+                                    <button
+                                      key={att.id}
+                                      type="button"
+                                      onClick={() => openDocPreview(att)}
+                                      className="group inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-2xl bg-white/15 hover:bg-white/25 dark:bg-black/10 dark:hover:bg-black/20 border border-white/20 dark:border-black/10 text-left transition-colors cursor-pointer"
+                                      title={`Open ${att.name}`}
+                                    >
+                                      <span className={`w-7 h-7 rounded-xl ${meta.iconBg} flex items-center justify-center shrink-0 shadow-2xs`}>
+                                        <DocIcon className="w-3.5 h-3.5" />
+                                      </span>
+                                      <span className="min-w-0">
+                                        <span className="block text-[11px] font-bold max-w-[150px] truncate">{att.name}</span>
+                                        <span className="block text-[9.5px] opacity-80 truncate">
+                                          {formatDocMetaLine(att)}
+                                        </span>
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <p className="text-[13px] sm:text-sm font-medium whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+                          </div>
                         ) : (
                           <div className="min-w-0 max-w-full overflow-hidden">
                             {msg.learnByBook && (
@@ -2151,9 +2897,19 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                     <div className="w-8 h-8 md:w-9 md:h-9 rounded-xl md:rounded-full overflow-hidden flex items-center justify-center shrink-0 bg-[#0b0d12] border border-indigo-500/35 shadow-2xs animate-pulse">
                       <img src="/mascot/owl-thinking.jpg" alt="SANKALP AI thinking" className="w-full h-full object-cover" />
                     </div>
-                    <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl md:rounded-full bg-white dark:bg-[#09090b] border border-gray-200 dark:border-neutral-800 text-indigo-600 dark:text-indigo-400 text-xs font-semibold shadow-2xs">
+                    <div className="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-2xl md:rounded-full bg-white dark:bg-[#09090b] border border-gray-200 dark:border-neutral-800 text-sky-600 dark:text-sky-400 text-xs font-semibold shadow-2xs">
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      <span>Formulating structured exam answer...</span>
+                      <span>
+                        {answerStyle === 'evaluate'
+                          ? 'Evaluating your answer & checking every step...'
+                          : localDocs.length > 0 && followUpImages.length > 0
+                          ? 'Reading your document & images carefully...'
+                          : localDocs.length > 0
+                          ? 'Reading your uploaded file & crafting clear explanation...'
+                          : followUpImages.length > 0
+                          ? 'Inspecting your image & solving step-by-step...'
+                          : 'Formulating structured exam answer...'}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -2165,39 +2921,211 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           {/* Message Input Box (Native Floating App Pill on Mobile & Desktop) */}
           <div className="p-2.5 sm:p-4 bg-white/90 dark:bg-[#07070a]/95 md:backdrop-blur-md border-t border-gray-200/80 dark:border-neutral-800/90 shrink-0">
             {/* Quick-Tap Mobile Starter Pills on fresh chat */}
-            {messages.length <= 1 && !loading && (
+            {messages.length <= 1 && !loading && localDocs.length === 0 && pendingImages.length === 0 && followUpImages.length === 0 && (
               <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-1 touch-pan-x">
-                {[
-                  {
-                    label: `${marksFormat}M Model Answer`,
-                    icon: Sparkles,
-                    iconClass: 'text-sky-600 dark:text-sky-400',
-                    prompt: `Give a structured ${marksFormat}-mark university answer for the most important topic in ${selectedSubject?.name || 'this subject'} with clear headings and examples.`,
-                  },
-                  {
-                    label: 'Top Viva Qs',
-                    icon: Mic,
-                    iconClass: 'text-emerald-600 dark:text-emerald-400',
-                    prompt: `Ask and answer the top 5 expected oral viva questions for ${selectedSubject?.name || 'this subject'}.`,
-                  },
-                  {
-                    label: 'Quick Revision Sheet',
-                    icon: Zap,
-                    iconClass: 'text-amber-500 dark:text-amber-400',
-                    prompt: `Summarize the key definitions and exam formulas of ${selectedSubject?.name || 'this subject'} for fast last-minute revision.`,
-                  },
-                ].map((chip) => {
-                  const ChipIcon = chip.icon;
-                  return (
+                {isUniversalMode ? (
+                  <>
                     <button
-                      key={chip.label}
                       type="button"
-                      onClick={() => executePrompt(chip.prompt)}
+                      onClick={() => fileInputRef.current?.click()}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#0e1118] border border-gray-200/90 dark:border-neutral-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 shadow-2xs shrink-0 active:scale-95 transition-transform cursor-pointer"
                     >
-                      <ChipIcon className={`w-3.5 h-3.5 shrink-0 ${chip.iconClass}`} />
-                      <span>{chip.label}</span>
+                      <Paperclip className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                      <span>Upload PDF / Photo</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnswerStyle((prev) => (prev === 'evaluate' ? 'exam' : 'evaluate'))}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold shadow-2xs shrink-0 active:scale-95 transition-transform cursor-pointer ${
+                        answerStyle === 'evaluate'
+                          ? 'bg-emerald-600 border-emerald-500 text-white'
+                          : 'bg-white dark:bg-[#0e1118] border-gray-200/90 dark:border-neutral-800 text-gray-800 dark:text-gray-200'
+                      }`}
+                    >
+                      <ClipboardCheck className={`w-3.5 h-3.5 shrink-0 ${answerStyle === 'evaluate' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                      <span>Evaluate Answer</span>
+                    </button>
+                    {subjects.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!selectedSubject && subjects.length > 0) setSelectedSubject(subjects[0]);
+                          setChatWindow('subject');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#0e1118] border border-gray-200/90 dark:border-neutral-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 shadow-2xs shrink-0 active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                        <span>Switch Subject Chat</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  [
+                    {
+                      label: marksFormat ? `${marksFormat}M Model Answer` : 'Model Answer',
+                      icon: Sparkles,
+                      iconClass: 'text-sky-600 dark:text-sky-400',
+                      prompt: marksFormat
+                        ? `Give a structured ${marksFormat}-mark university answer for the most important topic in ${selectedSubject?.name || 'this subject'} with clear headings and examples.`
+                        : `Explain the most important topic in ${selectedSubject?.name || 'this subject'} clearly with headings and practical examples.`,
+                    },
+                    {
+                      label: 'Top Viva Qs',
+                      icon: Mic,
+                      iconClass: 'text-emerald-600 dark:text-emerald-400',
+                      prompt: `Ask and answer the top 5 expected oral viva questions for ${selectedSubject?.name || 'this subject'}.`,
+                    },
+                    {
+                      label: 'Quick Revision Sheet',
+                      icon: Zap,
+                      iconClass: 'text-amber-500 dark:text-amber-400',
+                      prompt: `Summarize the key definitions and exam formulas of ${selectedSubject?.name || 'this subject'} for fast last-minute revision.`,
+                    },
+                  ].map((chip) => {
+                    const ChipIcon = chip.icon;
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        onClick={() => executePrompt(chip.prompt)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-[#0e1118] border border-gray-200/90 dark:border-neutral-800 text-[11px] font-bold text-gray-800 dark:text-gray-200 shadow-2xs shrink-0 active:scale-95 transition-transform cursor-pointer"
+                      >
+                        <ChipIcon className={`w-3.5 h-3.5 shrink-0 ${chip.iconClass}`} />
+                        <span>{chip.label}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {/* Compact Attachment Strip (Browser-Only Files & Images) */}
+            {(processingUpload || localDocs.length > 0 || pendingImages.length > 0 || followUpImages.length > 0) && (
+              <div
+                className="max-w-4xl mx-auto mb-2.5 flex items-center gap-2.5 overflow-x-auto no-scrollbar pt-1.5 pb-0.5 px-0.5 touch-pan-x"
+                title="Stored locally in your browser only"
+              >
+                {processingUpload && (
+                  <div className="shrink-0 h-14 px-3.5 rounded-2xl bg-gray-50 dark:bg-[#111318] border border-gray-200 dark:border-neutral-800 flex items-center gap-2.5 shadow-2xs">
+                    <div className="w-8 h-8 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    </div>
+                    <div className="text-left">
+                      <p className="text-[11px] font-bold text-gray-900 dark:text-white">Reading file...</p>
+                      <p className="text-[9.5px] text-gray-500 dark:text-neutral-400">Extracting pages locally</p>
+                    </div>
+                  </div>
+                )}
+                {pendingImages.map((img) => (
+                  <div key={img.id} className="relative group shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImage({ src: img.previewUrl, name: img.name })}
+                      className="w-14 h-14 rounded-2xl overflow-hidden block border border-gray-200/90 dark:border-neutral-700/80 bg-gray-100 dark:bg-neutral-900 shadow-xs cursor-zoom-in relative"
+                      title={`${img.name} \u2022 ${formatFileSize(img.size)}`}
+                    >
+                      <img
+                        src={img.previewUrl}
+                        alt={img.name}
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      />
+                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors flex items-center justify-center">
+                        <Eye className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePendingImage(img.id)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-900 hover:bg-red-600 text-white dark:bg-neutral-100 dark:text-gray-900 dark:hover:bg-red-500 dark:hover:text-white flex items-center justify-center shadow-md transition-colors cursor-pointer"
+                      title="Remove image"
+                      aria-label={`Remove ${img.name}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+
+                {pendingImages.length === 0 &&
+                  followUpImages.map((img) => (
+                    <div
+                      key={`ctx-${img.id}`}
+                      className="relative group shrink-0 flex items-center gap-2 pr-7 pl-1.5 py-1.5 rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-dashed border-sky-300 dark:border-sky-800/80 shadow-2xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImage({ src: img.previewUrl, name: img.name })}
+                        className="w-9 h-9 rounded-xl overflow-hidden shrink-0 cursor-zoom-in border border-sky-200 dark:border-sky-800 relative"
+                        title={`Inspect ${img.name}`}
+                      >
+                        <img src={img.previewUrl} alt={img.name} className="w-full h-full object-cover" />
+                      </button>
+                      <div className="min-w-0 max-w-[130px]">
+                        <p className="text-[11px] font-bold text-sky-950 dark:text-sky-100 truncate">{img.name}</p>
+                        <p className="text-[9.5px] font-medium text-sky-700 dark:text-sky-400 truncate">
+                          Active photo context
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFollowUpImage(img.id)}
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-900 hover:bg-red-600 text-white dark:bg-neutral-200 dark:text-gray-900 dark:hover:bg-red-500 dark:hover:text-white flex items-center justify-center shadow-md transition-colors cursor-pointer"
+                        title="Clear photo context"
+                        aria-label={`Clear ${img.name} context`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+
+                {localDocs.map((doc) => {
+                  const meta = getDocMeta(doc.kind);
+                  const DocIcon = meta.Icon;
+                  return (
+                    <div
+                      key={doc.id}
+                      className="relative group shrink-0 flex items-center rounded-2xl bg-white dark:bg-[#111318] border border-gray-200/90 dark:border-neutral-800 hover:border-gray-300 dark:hover:border-neutral-700 shadow-xs transition-all"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDoc(doc)}
+                        className="flex items-center gap-2.5 pl-2 pr-7 py-2 text-left cursor-pointer"
+                        title="Click to inspect extracted pages & text"
+                      >
+                        {doc.previewUrl ? (
+                          <div className="relative w-9 h-10 rounded-xl overflow-hidden border border-gray-200 dark:border-neutral-700 shrink-0">
+                            <img
+                              src={doc.previewUrl}
+                              alt={doc.name}
+                              className="w-full h-full object-cover"
+                            />
+                            <span className={`absolute bottom-0 right-0 px-1 py-px text-[7px] font-extrabold tracking-tight rounded-tl-md ${meta.iconBg}`}>
+                              {meta.label}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className={`w-9 h-10 rounded-xl ${meta.iconBg} flex flex-col items-center justify-center shrink-0 shadow-2xs`}>
+                            <DocIcon className="w-4 h-4" />
+                          </div>
+                        )}
+                        <div className="min-w-0 max-w-[165px]">
+                          <p className="text-[11.5px] font-bold text-gray-900 dark:text-white truncate leading-tight">
+                            {doc.name}
+                          </p>
+                          <p className="text-[10px] font-medium text-gray-500 dark:text-neutral-400 truncate mt-0.5">
+                            {formatDocMetaLine(doc)}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLocalDoc(doc.id)}
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-gray-900 hover:bg-red-600 text-white dark:bg-neutral-200 dark:text-gray-900 dark:hover:bg-red-500 dark:hover:text-white flex items-center justify-center shadow-md transition-colors cursor-pointer"
+                        title="Remove document"
+                        aria-label={`Remove ${doc.name}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -2219,10 +3147,61 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
               </div>
             )}
 
-            <div className="max-w-4xl mx-auto flex items-end gap-2 bg-gray-50 dark:bg-[#0e1017] rounded-[24px] md:rounded-3xl p-1.5 sm:p-2 md:px-3 md:py-2 border border-gray-200 dark:border-neutral-800 focus-within:border-sky-500/80 focus-within:ring-2 focus-within:ring-sky-500/15 shadow-xs transition-all">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,.xlsx,.csv,.tsv,.txt,.md,.json,.py,.js,.jsx,.ts,.tsx,.c,.cpp,.h,.java,.sql,.html,.xml,.yaml,.yml,.tex,.log,image/*,text/*"
+              multiple
+              onChange={(e) => handleFilesSelected(e.target.files)}
+              className="hidden"
+            />
+
+            {/* Live Voice Typing Status Strip */}
+            {isListening && (
+              <div className="max-w-4xl mx-auto mb-2 px-3 py-1.5 rounded-2xl md:rounded-full bg-rose-50/90 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/70 flex items-center justify-between gap-2 text-xs shadow-2xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-500 opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-600" />
+                  </span>
+                  <span className="font-bold text-rose-700 dark:text-rose-300 shrink-0 text-[11px]">
+                    Listening ({language === 'english' ? 'EN' : 'HI'})
+                  </span>
+                  <span className="text-[11px] text-rose-900/80 dark:text-rose-200/85 truncate italic">
+                    {interimVoiceText ? interimVoiceText : 'Speak naturally — pauses wait cleanly...'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => stopVoiceTyping(true)}
+                  className="px-2.5 py-0.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold shrink-0 cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            )}
+
+            <div className="max-w-4xl mx-auto flex items-end gap-1.5 sm:gap-2 bg-gray-50 dark:bg-[#0e1017] rounded-[24px] md:rounded-3xl p-1.5 sm:p-2 md:px-3 md:py-2 border border-gray-200 dark:border-neutral-800 focus-within:border-sky-500/80 focus-within:ring-2 focus-within:ring-sky-500/15 shadow-xs transition-all">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={processingUpload || loading}
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white dark:bg-neutral-900 hover:bg-gray-100 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 text-gray-600 dark:text-gray-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-40"
+                title="Attach PDF, image, or notes (stored in browser only)"
+                aria-label="Upload PDF or image"
+              >
+                {processingUpload ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-sky-600" />
+                ) : (
+                  <Paperclip className="w-4 h-4" />
+                )}
+              </button>
+
               <textarea
+                ref={chatInputRef}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                onPaste={handlePasteAttachments}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
@@ -2230,18 +3209,40 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                   }
                 }}
                 placeholder={
-                  isAiConnected
-                    ? `Ask anything for ${selectedSubject?.code || 'Subject'}...`
-                    : 'Connect API key in Settings to chat...'
+                  !isAiConnected
+                    ? 'Connect API key in Settings...'
+                    : answerStyle === 'evaluate'
+                      ? 'Paste answer or upload sheet...'
+                      : localDocs.length > 0 || pendingImages.length > 0 || followUpImages.length > 0
+                        ? 'Ask about your file/photo...'
+                        : isUniversalMode
+                          ? 'Ask anything or attach file...'
+                          : `Ask ${selectedSubject?.code || 'Subject'} or attach file...`
                 }
-                rows={inputValue.includes('\n') ? 3 : 1}
-                className="flex-1 bg-transparent border-none text-xs sm:text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none resize-none py-2 px-2.5 max-h-32"
+                rows={1}
+                className="min-w-0 flex-1 bg-transparent border-none text-xs sm:text-sm leading-5 text-gray-900 dark:text-gray-100 placeholder-gray-400 placeholder:whitespace-nowrap placeholder:overflow-hidden placeholder:text-ellipsis focus:outline-none resize-none py-[8px] sm:py-[10px] px-1.5 sm:px-2 min-h-[36px] sm:min-h-[40px] max-h-32 overflow-y-hidden no-scrollbar"
               />
+
+              {/* Voice Typing Mic Button */}
+              <button
+                type="button"
+                onClick={toggleVoiceTyping}
+                disabled={loading || processingUpload}
+                aria-label={isListening ? 'Stop voice typing' : 'Start voice typing'}
+                title={isListening ? 'Stop Voice Typing' : 'Speak Your Question (Voice Typing)'}
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-40 ${
+                  isListening
+                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm shadow-rose-500/30 animate-pulse'
+                    : 'bg-white dark:bg-neutral-900 hover:bg-gray-100 dark:hover:bg-neutral-800 border border-gray-200 dark:border-neutral-800 text-gray-600 dark:text-gray-300'
+                }`}
+              >
+                {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              </button>
 
               <button
                 type="button"
                 onClick={handleSendMessage}
-                disabled={!inputValue.trim() || loading}
+                disabled={(!inputValue.trim() && !interimVoiceText.trim() && pendingImages.length === 0 && localDocs.length === 0) || loading || processingUpload}
                 aria-label="Send message"
                 title="Send message"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gray-950 hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black disabled:opacity-40 disabled:cursor-not-allowed shrink-0 flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-sm cursor-pointer"
@@ -2273,7 +3274,7 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                       }`}
                   >
                     <Layers className="w-3.5 h-3.5 shrink-0" />
-                    <span>Syllabus</span>
+                    <span>{isUniversalMode ? 'Subjects' : 'Syllabus'}</span>
                   </button>
                   <button
                     type="button"
@@ -2308,6 +3309,58 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
 
               {rightPanelTab === 'syllabus' ? (
                 <div className="flex-1 overflow-y-auto p-4 space-y-6">
+                  {isUniversalMode ? (
+                    <div className="space-y-4">
+                      <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200/80 dark:border-sky-800/50 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-200">
+                          <Globe className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                          <span>Universal Chat Window</span>
+                        </div>
+                        <p className="text-[11px] text-sky-900/80 dark:text-sky-300/90 leading-relaxed">
+                          Ask about any topic, coding bug, numerical, or uploaded PDF/image without syllabus restrictions. Switch into any Subject Chat below whenever you want unit-wise exam prep.
+                        </p>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
+                            <BookOpen className="w-3.5 h-3.5 text-sky-500" /> Switch to Subject Chat
+                          </h3>
+                          <span className="text-[10px] font-bold text-gray-500 dark:text-neutral-400">
+                            {subjects.length} Subjects
+                          </span>
+                        </div>
+                        <div className="space-y-2">
+                          {subjects.map((s) => (
+                            <button
+                              key={s._id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedSubject(s);
+                                setChatWindow('subject');
+                                if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                                  setContextPanelOpen(false);
+                                }
+                                toast.success(`Switched to ${s.code} - ${s.name}`);
+                              }}
+                              className="w-full p-3 rounded-2xl bg-gray-50/85 dark:bg-[#0d0d11] border border-gray-200/80 dark:border-neutral-800/90 hover:border-sky-400 dark:hover:border-sky-600 text-left transition-all cursor-pointer group flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <span className="text-[10px] font-mono font-bold text-sky-600 dark:text-sky-400 block">
+                                  {s.code}
+                                </span>
+                                <p className="text-xs font-bold text-gray-900 dark:text-gray-100 truncate">
+                                  {s.name}
+                                </p>
+                              </div>
+                              <ArrowUpRight className="w-3.5 h-3.5 text-gray-400 group-hover:text-sky-500 shrink-0" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
                   <div>
                     <div className="flex items-center justify-between mb-2.5">
                       <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
@@ -2395,7 +3448,9 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                                 topicName: t.topic_name,
                               };
                               setInputValue(
-                                `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
+                                marksFormat
+                                  ? `Explain "${t.topic_name}" for university exams (${marksFormat} marks). First define the core concept clearly with bold keywords, then thoroughly break down all its constituent parts, working mechanism, and derivations.`
+                                  : `Explain "${t.topic_name}" clearly and thoroughly with core definition, key parts, working mechanism, and examples.`
                               );
                               if (typeof window !== 'undefined' && window.innerWidth < 1024) {
                                 setContextPanelOpen(false);
@@ -2413,6 +3468,8 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
                         ))}
                       </div>
                     </div>
+                  )}
+                    </>
                   )}
                 </div>
               ) : (
@@ -2490,9 +3547,9 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
         isOpen={confirmClearOpen}
         onClose={() => setConfirmClearOpen(false)}
         onConfirm={handleClearChat}
-        title={`Clear Chat for ${selectedSubject?.name || 'Subject'}`}
-        message={`Are you sure you want to clear your conversation for ${selectedSubject?.name || 'this subject'}? This will remove its messages from your browser's IndexedDB. Other subjects' chat histories will remain untouched.`}
-        confirmText="Yes, Clear Subject Chat"
+        title={`Clear Chat for ${activeChatSubject?.name || 'Universal Chat'}`}
+        message={`Are you sure you want to clear your conversation for ${activeChatSubject?.name || 'this chat'}? This will remove its messages and browser-stored attachments from IndexedDB. Other chats will remain untouched.`}
+        confirmText="Yes, Clear Chat"
         isDestructive={true}
       />
 
@@ -2663,6 +3720,158 @@ Ensure no topic is left undefined or superficially summarized. Start directly wi
           </div>
         </div>
       )}
+      {/* Image Lightbox Modal for Browser-Uploaded Sheets/Notes */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightboxImage(null)}
+        >
+          <div
+            className="relative max-w-3xl max-h-[88dvh] flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-full flex items-center justify-between gap-4 text-white">
+              <span className="text-xs font-semibold truncate">{lightboxImage.name}</span>
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img
+              src={lightboxImage.src}
+              alt={lightboxImage.name}
+              className="max-h-[80dvh] max-w-full rounded-2xl border border-white/15 object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Extracted Document Inspector Modal */}
+      {previewDoc && (() => {
+        const meta = getDocMeta(previewDoc.kind);
+        const DocIcon = meta.Icon;
+        const pageImages = Array.isArray(previewDoc.scannedPageImages) ? previewDoc.scannedPageImages : [];
+        const hasExtractedText = typeof previewDoc.extractedText === 'string' && previewDoc.extractedText.trim().length > 0;
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+            onClick={() => setPreviewDoc(null)}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[86dvh] rounded-3xl bg-white dark:bg-[#0b0d12] border border-gray-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100 dark:border-neutral-800/90 flex items-center justify-between gap-3 bg-gray-50/70 dark:bg-[#0f1118] shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-10 h-10 rounded-2xl ${meta.iconBg} flex items-center justify-center shrink-0 shadow-xs`}>
+                    <DocIcon className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-gray-900 dark:text-white truncate">{previewDoc.name}</h3>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-gray-500 dark:text-neutral-400">
+                      <span>{formatDocMetaLine(previewDoc)}</span>
+                      <span>&bull;</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Saved on device only</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {hasExtractedText && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(previewDoc.extractedText, 'preview-doc-text')}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-gray-200 dark:border-neutral-800 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                    >
+                      {copiedIndex === 'preview-doc-text' ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Copy Text</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDoc(null)}
+                    className="p-2 rounded-xl text-gray-500 hover:text-gray-800 dark:text-neutral-400 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
+                    aria-label="Close document preview"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Body */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                {pageImages.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-neutral-400 mb-2">
+                      Rendered Page / Diagram Previews ({pageImages.length})
+                    </p>
+                    <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                      {pageImages.map((pg, idx) => (
+                        <button
+                          key={`${pg.name || idx}-${idx}`}
+                          type="button"
+                          onClick={() => setLightboxImage({ src: pg.dataUrl, name: pg.name || `Page ${idx + 1}` })}
+                          className="group relative shrink-0 w-24 h-32 rounded-2xl overflow-hidden border border-gray-200 dark:border-neutral-800 bg-gray-100 dark:bg-neutral-900 cursor-zoom-in shadow-xs"
+                          title={`Zoom ${pg.name || `Page ${idx + 1}`}`}
+                        >
+                          <img src={pg.dataUrl} alt={pg.name || `Page ${idx + 1}`} className="w-full h-full object-cover" />
+                          <span className="absolute inset-x-0 bottom-0 px-1.5 py-0.5 bg-black/65 text-[9.5px] font-semibold text-white truncate">
+                            {pg.name || `Page ${idx + 1}`}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {hasExtractedText ? (
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-neutral-400">
+                        Extracted Content Ready for AI Mentor
+                      </p>
+                      {previewDoc.pagesExtracted && previewDoc.pageCount && previewDoc.pagesExtracted < previewDoc.pageCount && (
+                        <span className="text-[10.5px] font-medium text-amber-600 dark:text-amber-400">
+                          Read {previewDoc.pagesExtracted} of {previewDoc.pageCount} pages
+                        </span>
+                      )}
+                    </div>
+                    <pre className="whitespace-pre-wrap break-words font-sans text-xs sm:text-[13px] leading-relaxed text-gray-800 dark:text-gray-200 bg-gray-50 dark:bg-[#0f1118] border border-gray-200/80 dark:border-neutral-800 rounded-2xl p-3.5 sm:p-4 max-h-[52dvh] overflow-y-auto">
+                      {previewDoc.extractedText}
+                    </pre>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-gray-200 dark:border-neutral-800 p-5 text-center space-y-2">
+                    <p className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      {pageImages.length > 0
+                        ? 'This PDF contains scanned pages/diagrams that SANKALP AI reads directly via Vision.'
+                        : 'Full extracted text is no longer in active browser memory for this session.'}
+                    </p>
+                    <p className="text-[11px] text-gray-500 dark:text-neutral-400">
+                      {pageImages.length > 0
+                        ? 'Ask any question about the pages above — formulas, handwriting, and diagrams are analyzed directly.'
+                        : 'Attach the file again using the paperclip button if you want to re-inspect or query its full text.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

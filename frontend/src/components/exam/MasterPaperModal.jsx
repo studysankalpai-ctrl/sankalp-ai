@@ -11,14 +11,20 @@ import {
   ChevronUp,
   FileText,
   FileCode,
+  Loader2,
 } from 'lucide-react';
 import MarkdownRenderer from '../common/MarkdownRenderer';
+import { exportMasterPaperPdf } from '../../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../../lib/whatsappShare';
+import WhatsAppIcon from '../common/WhatsAppIcon';
 import toast from 'react-hot-toast';
 
 export default function MasterPaperModal({ paper, onClose }) {
   const [showAllSolutions, setShowAllSolutions] = useState(false);
   const [expandedSolutions, setExpandedSolutions] = useState({});
   const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
   useEffect(() => {
     const handleEsc = (e) => {
@@ -425,6 +431,36 @@ export default function MasterPaperModal({ paper, onClose }) {
     setDownloadMenuOpen(false);
   };
 
+  const handleDownloadNativePdf = async (includeAnswers = showAllSolutions) => {
+    setDownloadMenuOpen(false);
+    setDownloadingPdf(true);
+    const toastId = toast.loading('Generating Question Paper PDF...');
+    try {
+      await exportMasterPaperPdf({ paper, includeAnswers });
+      toast.success('Master Paper PDF downloaded!', { id: toastId });
+    } catch (err) {
+      toast.error('Failed to generate PDF: ' + (err?.message || 'Error'), { id: toastId });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (sharingWhatsapp) return;
+    setSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportMasterPaperPdf({
+          paper,
+          includeAnswers: showAllSolutions,
+          returnArtifact: true,
+        })
+      );
+    } finally {
+      setSharingWhatsapp(false);
+    }
+  };
+
   const handleCopy = async () => {
     let text = `${paper.paper_title}\n`;
     text += `Course: ${paper.course_name} | Subject: ${paper.subject_name} (${paper.subject_code})\n`;
@@ -510,6 +546,17 @@ export default function MasterPaperModal({ paper, onClose }) {
               <span>Print / PDF</span>
             </button>
 
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              disabled={sharingWhatsapp}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-[#25D366] hover:bg-[#1fb858] text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+              title="Share Question Paper PDF via WhatsApp"
+            >
+              {sharingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <WhatsAppIcon className="w-3.5 h-3.5" />}
+              <span>Share PDF</span>
+            </button>
+
             {/* Download Dropdown */}
             <div className="relative">
               <button
@@ -529,6 +576,21 @@ export default function MasterPaperModal({ paper, onClose }) {
                     onClick={() => setDownloadMenuOpen(false)}
                   />
                   <div className="absolute right-0 top-full mt-1.5 w-60 rounded-xl bg-white dark:bg-[#12141b] border border-gray-200 dark:border-neutral-800 shadow-xl p-1.5 z-40 space-y-1 text-xs animate-in fade-in">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadNativePdf(showAllSolutions)}
+                      disabled={downloadingPdf}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-gray-800 dark:text-neutral-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <div>
+                        <p className="font-semibold">Download PDF File (.pdf)</p>
+                        <p className="text-[10px] text-gray-400">
+                          {showAllSolutions ? 'Includes model solutions' : 'Question paper only'}
+                        </p>
+                      </div>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => handleDownloadHtml(false)}

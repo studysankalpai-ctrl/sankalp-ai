@@ -34,9 +34,12 @@ import useAppStore from '../store/appStore';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import toast from 'react-hot-toast';
 import { exportMockTestScorecardPdf } from '../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 
 export default function Tests() {
   const { selectedSubject, groqApiKey, groqModel, isAiConnected } = useAppStore();
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
   // Test Stage: 'config' | 'loading_questions' | 'in_progress' | 'evaluating' | 'result'
   const [testStage, setTestStage] = useState('config');
@@ -289,6 +292,18 @@ export default function Tests() {
       toast.error('Failed to export PDF: ' + err.message, { id: toastId });
     } finally {
       setDownloadingPdf(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (!evaluationResult || sharingWhatsapp) return;
+    setSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportMockTestScorecardPdf(evaluationResult, { returnArtifact: true })
+      );
+    } finally {
+      setSharingWhatsapp(false);
     }
   };
 
@@ -959,6 +974,21 @@ export default function Tests() {
                 )}
                 <span>Export PDF</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                disabled={sharingWhatsapp}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white font-extrabold text-xs shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
+                title="Share Official Scorecard PDF via WhatsApp"
+              >
+                {sharingWhatsapp ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                ) : (
+                  <WhatsAppIcon className="w-4 h-4 text-white" />
+                )}
+                <span>Share PDF</span>
+              </button>
             </div>
           </div>
 
@@ -1058,6 +1088,21 @@ export default function Tests() {
                   <span>Download Scorecard PDF</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              disabled={sharingWhatsapp}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1fb858] text-white transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-xs disabled:opacity-50"
+              title="Share Official Scorecard PDF on WhatsApp"
+            >
+              {sharingWhatsapp ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <WhatsAppIcon className="w-4 h-4" />
+              )}
+              <span>Share PDF via WhatsApp</span>
             </button>
 
             <button

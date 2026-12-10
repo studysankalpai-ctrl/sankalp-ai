@@ -16,6 +16,7 @@ const {
 } = require('../controllers/aiController');
 const { startVivaSession, respondVivaTurn } = require('../controllers/vivaController');
 const { generateTopics } = require('../controllers/topicController');
+const { synthesizeSpeech } = require('../controllers/ttsController');
 const { aiLimiter } = require('../middleware/rateLimiter');
 
 router.use(aiLimiter);
@@ -35,5 +36,6 @@ router.post('/generate-final-paper', generateFinalPaper);
 router.post('/generate-topics', generateTopics);
 router.post('/viva/start', startVivaSession);
 router.post('/viva/respond', respondVivaTurn);
+router.post('/tts', synthesizeSpeech);
 
 module.exports = router;

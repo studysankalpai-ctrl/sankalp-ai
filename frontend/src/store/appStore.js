@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { publicApi } from '../lib/api';
+import {
+  DEFAULT_PINNED_TOOL_PATHS,
+  MAX_PINNED_TOOLS,
+  findSecondaryTool,
+} from '../lib/navigationTools';
 
 const loadJson = (key, fallback) => {
   try {
@@ -118,8 +123,19 @@ const useAppStore = create((set, get) => {
     })(),
     availableModels: [],
 
-    // Global search modal
+    // Global search & WhatsApp PDF share modal
     searchOpen: false,
+    whatsappShareState: null,
+
+    // Pinned & Recent Mobile/Sidebar Study Tools
+    pinnedToolPaths: (() => {
+      const saved = loadJson('sankalp_pinned_tools', null);
+      return Array.isArray(saved) ? saved : DEFAULT_PINNED_TOOL_PATHS;
+    })(),
+    recentToolPaths: (() => {
+      const saved = loadJson('sankalp_recent_tools', []);
+      return Array.isArray(saved) ? saved : [];
+    })(),
 
     // Instant Synchronous Actions (0ms Latency)
     setCourses: (courses) => {
@@ -288,6 +304,36 @@ const useAppStore = create((set, get) => {
     setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
     setAcademicSheetOpen: (open) => set({ academicSheetOpen: open }),
     setSearchOpen: (open) => set({ searchOpen: open }),
+    openWhatsappShare: (payload) => set({ whatsappShareState: payload || null }),
+    closeWhatsappShare: () => set({ whatsappShareState: null }),
+
+    togglePinnedTool: (toolPath) => {
+      const target = findSecondaryTool(toolPath)?.path;
+      if (!target) return { action: 'invalid' };
+      const current = get().pinnedToolPaths || [];
+      if (current.includes(target)) {
+        const next = current.filter((p) => p !== target);
+        saveJson('sankalp_pinned_tools', next);
+        set({ pinnedToolPaths: next });
+        return { action: 'unpinned', paths: next };
+      }
+      if (current.length >= MAX_PINNED_TOOLS) {
+        return { action: 'limit', max: MAX_PINNED_TOOLS };
+      }
+      const next = [...current, target];
+      saveJson('sankalp_pinned_tools', next);
+      set({ pinnedToolPaths: next });
+      return { action: 'pinned', paths: next };
+    },
+
+    recordRecentTool: (pathname) => {
+      const tool = findSecondaryTool(pathname);
+      if (!tool || tool.path === '/settings') return;
+      const current = get().recentToolPaths || [];
+      const next = [tool.path, ...current.filter((p) => p !== tool.path)].slice(0, 4);
+      saveJson('sankalp_recent_tools', next);
+      set({ recentToolPaths: next });
+    },
 
     setGroqApiKey: (key) => {
       if (key) {

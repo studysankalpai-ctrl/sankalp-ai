@@ -207,8 +207,156 @@ const fetchModels = async (req, res, next) => {
   }
 };
 
+// Smart multi-page/slide/question-aware retrieval from browser-uploaded PDF, DOCX, PPTX, XLSX, or text/code files
+const buildUploadedDocsContext = (uploadedDocs = [], query = '', maxTotalChars = 15000) => {
+  if (!Array.isArray(uploadedDocs) || uploadedDocs.length === 0) return '';
+  const docs = uploadedDocs
+    .filter((d) => d && (d.extractedText || d.name))
+    .slice(0, 5);
+  if (docs.length === 0) return '';
+
+  const perDocBudget = Math.max(3000, Math.floor(maxTotalChars / docs.length));
+  const queryLower = String(query || '').toLowerCase();
+
+  // Detect explicit page / slide / sheet references like "page 7", "pg 4", "slide 3", "sheet 2"
+  const pageRefs = [];
+  const refRegex = /\b(?:page|pg|p\.?|slide|sheet)\s*#?\s*(\d+)\b/gi;
+  let m;
+  while ((m = refRegex.exec(queryLower)) !== null) {
+    pageRefs.push(m[1]);
+  }
+
+  // Broad full-document query vs specific question
+  const isBroadOverview =
+    !queryLower ||
+    /\b(all|entire|whole|full|complete|everything|summarize|summary|overview|topics|notes|revision|mcqs|questions|explain this|solve this|explain file|explain pdf)\b/i.test(
+      queryLower
+    );
+
+  // Extract question tokens like "q1", "q4b", and short technical terms (os, ai, c++, sql, 7, 4, etc.)
+  const rawTokens = queryLower
+    .replace(/[^a-z0-9+\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 || /^\d+$/.test(w));
+
+  const sections = docs.map((doc) => {
+    const label = `File: ${doc.name || 'Document'}${doc.kind ? ` [${String(doc.kind).toUpperCase()}]` : ''}${doc.pageCount ? ` (${doc.pageCount} pages/slides)` : ''}`;
+    const rawText = String(doc.extractedText || '').trim();
+    if (!rawText) {
+      return `[${label}]\n(No selectable text detected — see attached rendered image pages.)`;
+    }
+    if (rawText.length <= perDocBudget) {
+      return `[${label}]\n${rawText}`;
+    }
+
+    const pickedBlocks = [];
+    let usedChars = 0;
+    const blocks = rawText.split(/\n(?=\[(?:Page|Slide|Sheet)\s+\d+\])/);
+
+    // 1. Compact Document Map of EVERY page/slide header across the entire file
+    if (blocks.length > 2) {
+      const mapLines = [];
+      for (const blk of blocks.slice(0, 60)) {
+        const hdr = blk.match(/^\[(?:Page|Slide|Sheet)\s+\d+\]/i)?.[0] || '';
+        const bodyPreview = blk
+          .replace(/^\[(?:Page|Slide|Sheet)\s+\d+\]\s*/i, '')
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 2)
+          .join(' • ')
+          .substring(0, 95);
+        if (hdr && bodyPreview) mapLines.push(`${hdr}: ${bodyPreview}`);
+      }
+      if (mapLines.length > 0) {
+        const docMap = `[FULL DOCUMENT OUTLINE ACROSS ${blocks.length} SECTIONS]\n${mapLines.join('\n')}`.substring(
+          0,
+          Math.floor(perDocBudget * 0.25)
+        );
+        pickedBlocks.push(docMap);
+        usedChars += docMap.length;
+      }
+    }
+
+    // 2. Explicitly referenced pages / slides / sheets get highest priority
+    if (pageRefs.length > 0 && blocks.length > 1) {
+      for (const blk of blocks) {
+        const hdr = blk.match(/^\[(?:Page|Slide|Sheet)\s+(\d+)\]/i);
+        if (hdr && pageRefs.includes(hdr[1])) {
+          const clipped = blk.trim().substring(0, Math.floor(perDocBudget * 0.45));
+          pickedBlocks.push(clipped);
+          usedChars += clipped.length;
+        }
+      }
+    }
+
+    // 3. Opening context (Page 1 / Slide 1)
+    const introSize = Math.min(2000, Math.max(800, Math.floor((perDocBudget - usedChars) * 0.3)));
+    if (introSize > 400 && usedChars < perDocBudget * 0.75) {
+      const intro = rawText.substring(0, introSize).trim();
+      if (!pickedBlocks.some((b) => b.includes(intro.substring(0, 80)))) {
+        pickedBlocks.push(`[DOCUMENT START]\n${intro}`);
+        usedChars += intro.length + 20;
+      }
+    }
+
+    // 4. Fill remaining budget smartly: keyword scoring + even multi-page coverage for broad requests
+    const remainingBudget = perDocBudget - usedChars - 120;
+    if (remainingBudget > 400) {
+      if (blocks.length > 2) {
+        const scored = blocks
+          .slice(1)
+          .map((blk, i) => {
+            const lower = blk.toLowerCase();
+            let score = 0;
+            for (const tok of rawTokens) {
+              if (lower.includes(tok)) score += tok.length <= 3 ? 2 : 5;
+            }
+            const qNumMatch = queryLower.match(/\bq(?:uestion)?\s*\.?\s*(\d+[a-z]?)\b/i);
+            if (qNumMatch && new RegExp(`\\b(?:q(?:uestion)?\\.?\\s*)?${qNumMatch[1]}[\\).:\\s]`, 'i').test(blk)) {
+              score += 20;
+            }
+            return { blk, idx: i, score };
+          });
+
+        const selected = scored.filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+        let extra = '';
+
+        for (const item of selected) {
+          if (pickedBlocks.some((p) => p.includes(item.blk.substring(0, 60)))) continue;
+          if (extra.length + item.blk.length > remainingBudget) break;
+          extra += (extra ? '\n\n' : '') + item.blk.trim();
+        }
+
+        // For broad requests or sparse keyword hits, sample evenly across start/middle/end pages
+        if ((isBroadOverview || extra.length < remainingBudget * 0.45) && blocks.length > 3) {
+          const step = Math.max(1, Math.floor((blocks.length - 1) / 5));
+          for (let i = 1; i < blocks.length && extra.length < remainingBudget - 300; i += step) {
+            const sample = blocks[i].trim().substring(0, 1200);
+            if (!extra.includes(sample.substring(0, 60)) && !pickedBlocks.some((p) => p.includes(sample.substring(0, 60)))) {
+              extra += (extra ? '\n\n' : '') + sample;
+            }
+          }
+        }
+
+        if (extra) {
+          pickedBlocks.push(`[KEY SECTIONS & COVERAGE]\n${extra}`);
+        }
+      } else {
+        const restText = rawText.substring(introSize);
+        const matched = searchBookText(restText, query, remainingBudget);
+        if (matched) pickedBlocks.push(`[RELEVANT SECTIONS]\n${matched}`);
+      }
+    }
+
+    return `[${label}]\n${pickedBlocks.join('\n\n')}`.substring(0, perDocBudget);
+  });
+
+  return sections.join('\n\n====================\n\n').substring(0, maxTotalChars);
+};
+
 // POST /api/ai/chat
-// AI Mentor conversational endpoint with injected academic context or document-scoped tutoring
+// AI Mentor conversational endpoint with injected academic context, browser-uploaded docs/images, or document-scoped tutoring
 const mentorChat = async (req, res, next) => {
   try {
     const {
@@ -217,10 +365,13 @@ const mentorChat = async (req, res, next) => {
       subjectId,
       language = 'english',
       answerStyle = 'detailed',
-      marksFormat = 15,
+      marksFormat = null,
       model = 'openai/gpt-oss-120b',
       learnByBook = false,
       bookId = null,
+      // Browser-only ephemeral attachments (never stored on server)
+      uploadedDocs = [],
+      attachedImages = [],
       // Document Scoped parameters (used by PDF Viewer Page)
       documentScoped = false,
       documentId = null,
@@ -350,20 +501,25 @@ const mentorChat = async (req, res, next) => {
     // =========================================================
     // CASE B: UNIVERSAL AI MENTOR (Cross-Subject, General University Preparation)
     // =========================================================
+    const normalizedSubjectId =
+      subjectId && subjectId !== 'universal' && subjectId !== 'general'
+        ? subjectId
+        : null;
+
     let academicContext = null;
-    if (subjectId) {
-      academicContext = await getSubjectAcademicContext(subjectId);
+    if (normalizedSubjectId) {
+      academicContext = await getSubjectAcademicContext(normalizedSubjectId);
     }
 
     // Dynamic textbook passage retrieval
     let targetBook = null;
     let bookExcerpt = '';
 
-    if (learnByBook || bookId) {
+    if (normalizedSubjectId && (learnByBook || bookId)) {
       if (bookId) {
         targetBook = await Book.findById(bookId);
-      } else if (subjectId) {
-        targetBook = await Book.findOne({ subject_id: subjectId, is_active: true });
+      } else {
+        targetBook = await Book.findOne({ subject_id: normalizedSubjectId, is_active: true });
       }
 
       if (targetBook && targetBook.extracted_text) {
@@ -371,26 +527,65 @@ const mentorChat = async (req, res, next) => {
       }
     }
 
+    const normalizedMarks =
+      marksFormat === null || marksFormat === undefined || marksFormat === '' || marksFormat === 'auto' || marksFormat === 'free'
+        ? null
+        : Number(marksFormat) || null;
+
+    const validImages = Array.isArray(attachedImages)
+      ? attachedImages
+          .filter((img) => img && typeof img.dataUrl === 'string' && img.dataUrl.startsWith('data:image/'))
+          .slice(0, 5)
+      : [];
+
+    const uploadedDocsContext = buildUploadedDocsContext(uploadedDocs, lastUserMsg, 14000);
+
     const systemPrompt = buildMentorSystemPrompt({
       context: academicContext,
       language,
       answerStyle,
-      marksFormat,
-      learnByBook: Boolean(learnByBook || bookId),
+      marksFormat: normalizedMarks,
+      learnByBook: Boolean(normalizedSubjectId && (learnByBook || bookId)),
       activeBook: targetBook,
       bookExcerpt: bookExcerpt,
+      uploadedDocsContext,
+      hasAttachedImages: validImages.length > 0,
     });
 
     // Keep only last 4 messages and truncate earlier assistant answers to prevent TPM limit errors
-    const trimmedMessages = messages
+    const filteredHistory = messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
-      .slice(-4)
-      .map((m) => ({
+      .slice(-4);
+
+    const lastUserIdx = filteredHistory
+      .map((m) => m.role)
+      .lastIndexOf('user');
+
+    const trimmedMessages = filteredHistory.map((m, idx) => {
+      const textContent =
+        m.role === 'assistant' && String(m.content || '').length > 700
+          ? String(m.content).substring(0, 700) + '... [earlier answer truncated for token optimization]'
+          : String(m.content || '');
+
+      // Attach base64 images cleanly on the active user turn in OpenAI multimodal schema
+      if (idx === lastUserIdx && validImages.length > 0) {
+        return {
+          role: 'user',
+          content: [
+            { type: 'text', text: textContent || 'Please analyze the attached file(s)/image(s) and help me.' },
+            ...validImages.map((img) => ({
+              type: 'image_url',
+              image_url: { url: img.dataUrl },
+            })),
+          ],
+        };
+      }
+
+      return {
         role: m.role,
-        content: m.role === 'assistant' && m.content.length > 700
-          ? m.content.substring(0, 700) + '... [earlier answer truncated for token optimization]'
-          : m.content,
-      }));
+        content: textContent,
+      };
+    });
 
     const fullMessages = [
       { role: 'system', content: systemPrompt },
@@ -610,9 +805,9 @@ Language: ${language}
 
     prompt += `\nFollow the official university marking guidelines:
 - For 2 Marks: Sharp definition + 2 key points or formula (approx 40 words).
-- For 5 Marks: Definition, core concept, 3-4 structured bullet points, diagram description or code example (approx 120-150 words).
-- For 10 Marks: Introduction, complete theoretical explanation with subheadings, ASCII/mermaid diagram or architectural flow, advantages/disadvantages or algorithms, practical example, summary (approx 300-400 words).
-- For 15 Marks: Master-level university response with full theoretical depth, diagrams, comparison tables, edge cases, real-world case study, and conclusion (approx 500-600 words).
+- For 5 Marks: Definition, core concept, 3-4 structured bullet points, crisp graphical \`\`\`mermaid or \`\`\`svg diagram or code example (approx 120-150 words).
+- For 10 Marks: Introduction, complete theoretical explanation with subheadings, clean graphical vector diagram (\`\`\`svg with explicit viewBox, <title>, arrow <marker>, pastel fills & dark text OR \`\`\`mermaid with quoted labels), advantages/disadvantages or algorithms, practical example, summary (approx 300-400 words).
+- For 15 Marks: Master-level university response with full theoretical depth, crisp graphical \`\`\`svg / \`\`\`mermaid diagrams (NEVER ASCII art boxes), comparison tables, edge cases, real-world case study, and conclusion (approx 500-600 words).
 
 FORMATTING REQUIREMENTS:
 - Use clean Markdown with proper line breaks.

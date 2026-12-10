@@ -533,6 +533,37 @@ export function renderFormattedBlocks(doc, blocks, startY) {
       }
 
       case 'code': {
+        const lowerLang = (block.lang || '').toLowerCase();
+        const isDiagramBlock =
+          lowerLang === 'svg' ||
+          lowerLang === 'mermaid' ||
+          /^\s*<svg\b/i.test(block.code || '');
+
+        if (isDiagramBlock) {
+          if (y + 18 > MAX_Y) {
+            doc.addPage();
+            y = HEADER_START_Y + 6;
+          }
+          const titleMatch = (block.code || '').match(/<title[^>]*>([^<]{2,80})<\/title>/i);
+          const figTitle = titleMatch?.[1]?.trim() || `${lowerLang === 'mermaid' ? 'Mermaid Flowchart / Schema' : 'Vector Architecture Diagram'}`;
+          doc.setFillColor(239, 246, 255);
+          doc.setDrawColor(147, 197, 253);
+          doc.setLineWidth(0.35);
+          doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, 14, 1.5, 1.5, 'FD');
+          doc.setFillColor(2, 132, 199);
+          doc.rect(MARGIN_LEFT, y, 2.5, 14, 'F');
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.2);
+          doc.setTextColor(3, 105, 161);
+          doc.text(`TEXTBOOK GRAPHICAL DIAGRAM: ${cleanMarkdownText(figTitle).slice(0, 72)}`, MARGIN_LEFT + 6, y + 5.8);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(7.5);
+          doc.setTextColor(51, 65, 85);
+          doc.text('Interactive vector diagram available in SANKALP AI Mentor (zoom & PNG/SVG download enabled).', MARGIN_LEFT + 6, y + 10.8);
+          y += 18;
+          break;
+        }
+
         const codeLines = block.code.split('\n');
         doc.setFont('courier', 'normal');
         doc.setFontSize(7.5);
@@ -729,13 +760,83 @@ function stampAllPageFooters(doc) {
 }
 
 /**
+ * Triggers browser file download from an in-memory Blob (works cleanly on mobile & desktop)
+ */
+export function triggerPdfBlobDownload(blob, filename = 'SANKALP_Report.pdf') {
+  if (!blob || typeof document === 'undefined') return false;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 2500);
+  return true;
+}
+
+/**
+ * Builds a clean WhatsApp wa.me share URL with optional recipient phone digits
+ */
+export function buildWhatsAppDeepLink(summaryText = '', phoneNumber = '') {
+  const digits = String(phoneNumber || '').replace(/[^\d]/g, '');
+  const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+  return `${base}?text=${encodeURIComponent(summaryText || 'SANKALP AI Examination Report (PDF)')}`;
+}
+
+/**
+ * Checks whether the current browser supports Web Share API Level 2 file sharing
+ */
+export function canNativeSharePdfFile(file) {
+  if (!file || typeof navigator === 'undefined') return false;
+  if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+    return false;
+  }
+  try {
+    return Boolean(navigator.canShare({ files: [file] }));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Finalizes every native jsPDF document cleanly: stamps footers and either saves
+ * to disk directly or returns a complete shareable PDF artifact ({ blob, file, filename, title, summaryText }).
+ */
+function finalizePdfOutput(doc, { filename, title, summaryText = '', returnArtifact = false }) {
+  stampAllPageFooters(doc);
+  if (!returnArtifact) {
+    doc.save(filename);
+    return true;
+  }
+  const blob = doc.output('blob');
+  let file = null;
+  if (typeof File !== 'undefined') {
+    try {
+      file = new File([blob], filename, { type: 'application/pdf', lastModified: Date.now() });
+    } catch {
+      file = null;
+    }
+  }
+  return {
+    blob,
+    file,
+    filename,
+    title: cleanMarkdownText(title || 'SANKALP AI Official Report'),
+    summaryText: String(summaryText || '').trim(),
+  };
+}
+
+/**
  * 1. Export Mock Test Scorecard PDF
  * (Includes Executive KPI Card, Official Marksheet Table, and Detailed Student Typed Answer Boxes)
  * 
  * @param {Object} res - Evaluation result object
- * @returns {Promise<boolean>}
+ * @param {Object} [options]
+ * @returns {Promise<boolean|Object>}
  */
-export async function exportMockTestScorecardPdf(res) {
+export async function exportMockTestScorecardPdf(res, { returnArtifact = false } = {}) {
   if (!res) return false;
 
   const doc = new jsPDF({
@@ -966,9 +1067,31 @@ export async function exportMockTestScorecardPdf(res) {
     y += 6.5;
   }
 
-  stampAllPageFooters(doc);
-  doc.save(filename);
-  return true;
+  const divisionSummary =
+    res.percentage >= 80
+      ? 'Distinction (Honours)'
+      : res.percentage >= 60
+        ? 'First Division'
+        : res.percentage >= 50
+          ? 'Second Division'
+          : 'Needs Improvement';
+
+  const mockSummaryText = [
+    `*SANKALP AI - Mock Examination Scorecard*`,
+    `Subject: ${res.subjectName || 'Mock Examination'} (${res.subjectCode || 'N/A'})`,
+    `Score: ${res.totalAwarded} / ${res.totalMaxMarks} (${res.percentage}%) | Grade: ${res.grade || 'A'}`,
+    `Status: ${divisionSummary}`,
+    `Attempted: ${res.attempted || 0} / ${evaluations.length} Questions | Time: ${res.timeTaken || 'N/A'}`,
+    ``,
+    `Attached: Official Vector PDF Scorecard (${filename})`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${res.subjectName || 'Mock Examination'} Scorecard`,
+    summaryText: mockSummaryText,
+    returnArtifact,
+  });
 }
 
 /**
@@ -976,7 +1099,7 @@ export async function exportMockTestScorecardPdf(res) {
  * (Executive Summary, Marks Table, Spoken Transcripts, Examiner Feedback & Model Answers)
  * 
  * @param {Object} options
- * @returns {Promise<boolean>}
+ * @returns {Promise<boolean|Object>}
  */
 export async function exportVivaScorecardPdf({
   finalReport,
@@ -985,6 +1108,7 @@ export async function exportVivaScorecardPdf({
   selectedCourse = null,
   language = 'English',
   persona = 'Strict University External Examiner',
+  returnArtifact = false,
 }) {
   if (!finalReport) return false;
 
@@ -1348,9 +1472,37 @@ export async function exportVivaScorecardPdf({
     }
   }
 
-  stampAllPageFooters(doc);
-  doc.save(filename);
-  return true;
+  const strengthsList = Array.isArray(finalReport.strengths) ? finalReport.strengths.slice(0, 3) : [];
+  const weaknessesList = Array.isArray(finalReport.weaknesses) ? finalReport.weaknesses.slice(0, 3) : [];
+  const vivaCalculatedTotal = vivaHistory && vivaHistory.length > 0
+    ? Number(vivaHistory.reduce((acc, v) => acc + (Number(v.marks) || 0), 0).toFixed(1))
+    : finalReport.overall_score || 0;
+  const vivaMaxScore = (vivaHistory.length > 0 ? vivaHistory.length * 5 : finalReport.max_possible_score) || 25;
+  const vivaPct = Math.round((vivaCalculatedTotal / Math.max(1, vivaMaxScore)) * 100);
+  const rawVivaGrade = typeof finalReport.grade === 'string'
+    ? finalReport.grade
+    : typeof finalReport.grade === 'object' && finalReport.grade?.letter
+      ? `${finalReport.grade.letter} ${finalReport.grade.description || ''}`.trim()
+      : 'Grade A';
+  const vivaVerdictText = typeof finalReport.verdict === 'string' ? finalReport.verdict : '';
+
+  const vivaSummaryLines = [
+    `*SANKALP AI - Official Oral Viva Scorecard*`,
+    `Subject: ${subjectName} (${subjectCode})`,
+    `Score: ${vivaCalculatedTotal} / ${vivaMaxScore} (${vivaPct}%) | Grade: ${rawVivaGrade}`,
+    vivaVerdictText ? `Examiner Verdict: "${cleanMarkdownText(vivaVerdictText)}"` : '',
+    strengthsList.length ? `Strengths: ${strengthsList.map((s) => cleanMarkdownText(s)).join('; ')}` : '',
+    weaknessesList.length ? `Revise Next: ${weaknessesList.map((w) => cleanMarkdownText(w)).join('; ')}` : '',
+    ``,
+    `Attached: Official Vector PDF Scorecard (${filename})`,
+  ].filter(Boolean);
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${subjectName} Oral Viva Scorecard`,
+    summaryText: vivaSummaryLines.join('\n'),
+    returnArtifact,
+  });
 }
 
 /**
@@ -1358,7 +1510,7 @@ export async function exportVivaScorecardPdf({
  * (Parses markdown into authentic H1/H2/H3 banners, real tables, callouts, and flashcards)
  * 
  * @param {Object} options
- * @returns {Promise<boolean>}
+ * @returns {Promise<boolean|Object>}
  */
 export async function exportRevisionPdf({
   subjectName = 'Subject',
@@ -1367,6 +1519,7 @@ export async function exportRevisionPdf({
   tabTitle = 'Quick Revision Notes',
   content = '',
   flashcards = [],
+  returnArtifact = false,
 }) {
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -1444,18 +1597,30 @@ export async function exportRevisionPdf({
     y = renderFormattedBlocks(doc, blocks, y);
   }
 
-  stampAllPageFooters(doc);
-  doc.save(filename);
-  return true;
+  const revSummary = [
+    `*SANKALP AI - ${tabTitle}*`,
+    `Subject: ${subjectName} (${subjectCode}) | ${courseName}`,
+    flashcards?.length ? `Total Flashcards: ${flashcards.length}` : 'High-Yield Exam Revision Document',
+    ``,
+    `Attached: ${filename}`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${subjectName} - ${tabTitle}`,
+    summaryText: revSummary,
+    returnArtifact,
+  });
 }
 
 /**
- * 3. Export AI Mentor Transcript PDF
+ * 4. Export AI Mentor Transcript PDF
  */
 export async function exportMentorChatPdf({
   subjectName = 'General',
   subjectCode = 'N/A',
   messages = [],
+  returnArtifact = false,
 }) {
   if (!messages || messages.length === 0) return false;
 
@@ -1558,13 +1723,25 @@ export async function exportMentorChatPdf({
     }
   }
 
-  stampAllPageFooters(doc);
-  doc.save(filename);
-  return true;
+  const userQuestions = messages.filter((m) => m.role === 'user').length;
+  const mentorSummary = [
+    `*SANKALP AI - Study Mentor Transcript*`,
+    `Subject: ${subjectName} (${subjectCode})`,
+    `Questions Covered: ${userQuestions} | Total Messages: ${messages.length}`,
+    ``,
+    `Attached: ${filename}`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${subjectName} AI Mentor Transcript`,
+    summaryText: mentorSummary,
+    returnArtifact,
+  });
 }
 
 /**
- * 4. Export Cheatsheet PDF
+ * 5. Export Cheatsheet PDF
  */
 export async function exportCheatsheetPdf({
   subjectName = 'Examination Subject',
@@ -1572,6 +1749,7 @@ export async function exportCheatsheetPdf({
   courseName = 'Degree Program',
   semesterName = 'Semester',
   content = '',
+  returnArtifact = false,
 }) {
   return await exportRevisionPdf({
     subjectName,
@@ -1580,6 +1758,862 @@ export async function exportCheatsheetPdf({
     tabTitle: '1-Page Examination Master Cheatsheet',
     content,
     flashcards: [],
+    returnArtifact,
+  });
+}
+
+/**
+ * 6. Export Executive Business Case War Room Audit Report PDF
+ */
+export async function exportBusinessAuditPdf({
+  currentCase = null,
+  evaluation = null,
+  vitals = {},
+  decisionHistory = [],
+  consequenceHistory = [],
+  returnArtifact = false,
+}) {
+  if (!currentCase || !evaluation) return false;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const companyName = currentCase.company_name || currentCase.case_title || 'Executive Case Simulation';
+  const safeCompany = companyName.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 40);
+  const filename = `SANKALP_BusinessAudit_${safeCompany}_${new Date().toISOString().split('T')[0]}.pdf`;
+
+  const formatCashInr = (num) => {
+    if (typeof num !== 'number') return 'INR 0';
+    if (num >= 10000000) return `INR ${(num / 10000000).toFixed(2)} Cr`;
+    if (num >= 100000) return `INR ${(num / 100000).toFixed(1)} L`;
+    return `INR ${num.toLocaleString('en-IN')}`;
+  };
+
+  let y = renderDocumentHeader(
+    doc,
+    'EXECUTIVE BOARDROOM CRISIS AUDIT REPORT',
+    `${companyName}${currentCase.case_title && currentCase.company_name ? ` - ${currentCase.case_title}` : ''}`,
+    `Verdict: ${evaluation.verdict_badge || 'COMPLETED'} | Domain: ${(currentCase.domain || 'Strategy').toUpperCase()} | Date: ${new Date().toLocaleDateString()}`
+  );
+
+  // Verdict Banner
+  const verdictTitle = cleanMarkdownText(evaluation.survival_verdict || 'Boardroom Evaluation Complete');
+  const verdictLines = doc.splitTextToSize(verdictTitle, USABLE_WIDTH - 40);
+  const bannerH = Math.max(16, 10 + verdictLines.length * 4.5);
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.4);
+  doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, bannerH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('SURVIVAL VERDICT:', MARGIN_LEFT + 5, y + 5.5);
+
+  doc.setFontSize(10);
+  doc.setTextColor(15, 23, 42);
+  let vY = y + 10.5;
+  for (const l of verdictLines) {
+    doc.text(l, MARGIN_LEFT + 5, vY);
+    vY += 4.5;
+  }
+
+  const badgeText = String(evaluation.verdict_badge || 'AUDIT').toUpperCase();
+  const isSuccess = badgeText === 'SUCCESS';
+  doc.setFillColor(isSuccess ? 21 : 180, isSuccess ? 128 : 83, isSuccess ? 61 : 9);
+  doc.roundedRect(MARGIN_LEFT + USABLE_WIDTH - 32, y + 4, 27, 8, 1.5, 1.5, 'F');
+  doc.setFontSize(8);
+  doc.setTextColor(255, 255, 255);
+  doc.text(badgeText, MARGIN_LEFT + USABLE_WIDTH - 18.5, y + 9.2, { align: 'center' });
+  y += bannerH + 5;
+
+  // Executive Summary
+  if (evaluation.executive_summary) {
+    const sumLines = doc.splitTextToSize(cleanMarkdownText(evaluation.executive_summary), USABLE_WIDTH - 8);
+    const sumH = 10 + sumLines.length * 4.2;
+    if (y + sumH > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, sumH, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105);
+    doc.text('EXECUTIVE SUMMARY:', MARGIN_LEFT + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(30, 41, 59);
+    let sY = y + 10;
+    for (const l of sumLines) {
+      doc.text(l, MARGIN_LEFT + 4, sY);
+      sY += 4.2;
+    }
+    y += sumH + 6;
+  }
+
+  // Final Vitals Table
+  if (y + 24 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('I. FINAL CORPORATE VITALS SNAPSHOT', MARGIN_LEFT, y);
+  y += 4;
+  y = drawPdfTable(
+    doc,
+    ['Cash Reserves', 'Brand Trust', 'Market Share', 'Employee Morale'],
+    [[
+      formatCashInr(vitals?.cash_reserves ?? 0),
+      `${vitals?.brand_trust ?? 0} / 100`,
+      `${vitals?.market_share ?? 0}%`,
+      `${vitals?.employee_morale ?? 0} / 100`,
+    ]],
+    y,
+    [48, 44, 44, 44]
+  );
+  y += 6;
+
+  // Critical Thinking Metrics Table
+  const metricsEntries = evaluation.critical_thinking_metrics
+    ? Object.entries(evaluation.critical_thinking_metrics)
+    : [];
+  if (metricsEntries.length > 0) {
+    if (y + 26 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('II. CRITICAL THINKING & LEADERSHIP SCORECARD', MARGIN_LEFT, y);
+    y += 4;
+    const mRows = metricsEntries.map(([k, item]) => [
+      k.replace(/_/g, ' ').toUpperCase(),
+      `${item?.score ?? 0} / 100`,
+      `Grade ${item?.grade || 'B'}`,
+    ]);
+    y = drawPdfTable(doc, ['Competency Dimension', 'Audit Score', 'Grade'], mRows, y, [105, 40, 35]);
+    y += 6;
+  }
+
+  // Decision History Log
+  if (decisionHistory.length > 0) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('III. STRATEGIC DECISION & CONSEQUENCE LOG', MARGIN_LEFT, y);
+    y += 5;
+
+    for (let i = 0; i < decisionHistory.length; i++) {
+      const dec = cleanMarkdownText(decisionHistory[i] || '');
+      const consObj = consequenceHistory[i];
+      const consText = cleanMarkdownText(
+        typeof consObj === 'string'
+          ? consObj
+          : consObj?.narrative || consObj?.market_reaction || consObj?.outcome || ''
+      );
+      const decLines = doc.splitTextToSize(`Decision: ${dec}`, USABLE_WIDTH - 10);
+      const consLines = consText ? doc.splitTextToSize(`Impact: ${consText}`, USABLE_WIDTH - 10) : [];
+      const cardH = 10 + decLines.length * 4 + (consLines.length ? consLines.length * 4 + 3 : 0);
+      if (y + cardH > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, cardH, 1.5, 1.5, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8);
+      doc.setTextColor(30, 41, 59);
+      doc.text(`PHASE ${i + 1}`, MARGIN_LEFT + 4, y + 5.5);
+
+      let cy = y + 10;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      for (const l of decLines) {
+        doc.text(l, MARGIN_LEFT + 4, cy);
+        cy += 4;
+      }
+      if (consLines.length) {
+        cy += 1;
+        doc.setTextColor(71, 85, 105);
+        for (const l of consLines) {
+          doc.text(l, MARGIN_LEFT + 4, cy);
+          cy += 4;
+        }
+      }
+      y += cardH + 4;
+    }
+  }
+
+  // Cognitive Biases & Devil's Advocate
+  if (Array.isArray(evaluation.biases_detected) && evaluation.biases_detected.length > 0) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('IV. COGNITIVE BIASES DETECTED', MARGIN_LEFT, y);
+    y += 5;
+    for (const b of evaluation.biases_detected) {
+      const bLines = doc.splitTextToSize(
+        `[${cleanMarkdownText(b.bias_name || 'Bias')}]: ${cleanMarkdownText(b.description || '')}`,
+        USABLE_WIDTH - 6
+      );
+      if (y + bLines.length * 4.2 + 2 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.2);
+      doc.setTextColor(30, 41, 59);
+      for (const l of bLines) {
+        doc.text(l, MARGIN_LEFT + 2, y);
+        y += 4.2;
+      }
+      y += 2;
+    }
+    y += 3;
+  }
+
+  if (evaluation.devils_advocate) {
+    const devLines = doc.splitTextToSize(cleanMarkdownText(evaluation.devils_advocate), USABLE_WIDTH - 10);
+    const devH = 10 + devLines.length * 4.2;
+    if (y + devH > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, devH, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 41, 59);
+    doc.text("DEVIL'S ADVOCATE (ALTERNATE TIMELINE):", MARGIN_LEFT + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    let dY = y + 10;
+    for (const l of devLines) {
+      doc.text(l, MARGIN_LEFT + 4, dY);
+      dY += 4.2;
+    }
+    y += devH + 4;
+  }
+
+  const metricSummary = metricsEntries
+    .map(([k, item]) => `${k.replace(/_/g, ' ')}: ${item?.score ?? 0}/100 (${item?.grade || 'B'})`)
+    .join(' | ');
+
+  const auditSummary = [
+    `*SANKALP AI - Business Case Audit Report*`,
+    `Case: ${companyName}`,
+    `Verdict: ${verdictTitle} [${badgeText}]`,
+    `Vitals: Cash ${formatCashInr(vitals?.cash_reserves ?? 0)} | Brand Trust ${vitals?.brand_trust ?? 0}/100 | Market Share ${vitals?.market_share ?? 0}%`,
+    metricSummary ? `Metrics: ${metricSummary}` : '',
+    ``,
+    `Attached: ${filename}`,
+  ].filter(Boolean).join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${companyName} Boardroom Audit Report`,
+    summaryText: auditSummary,
+    returnArtifact,
+  });
+}
+
+/**
+ * 7. Export Examination Trend & High-Yield Predictions Report PDF
+ */
+export async function exportPredictionsReportPdf({
+  subjectName = 'Subject',
+  subjectCode = 'N/A',
+  courseName = 'University Exam',
+  summary = '',
+  yearsAnalyzed = [],
+  predictionsList = [],
+  returnArtifact = false,
+}) {
+  if (!predictionsList || predictionsList.length === 0) return false;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const safeSubject = (subjectCode || subjectName || 'Predictions').replace(/[^a-zA-Z0-9_\-]/g, '_');
+  const filename = `SANKALP_Predictions_${safeSubject}_${new Date().toISOString().split('T')[0]}.pdf`;
+
+  let y = renderDocumentHeader(
+    doc,
+    'HIGH-YIELD EXAMINATION PREDICTIONS REPORT',
+    `${subjectName} (${subjectCode})`,
+    `Course: ${courseName}${yearsAnalyzed?.length ? ` | Years Analyzed: ${yearsAnalyzed.join(', ')}` : ''} | Topics: ${predictionsList.length}`
+  );
+
+  if (summary) {
+    const sumLines = doc.splitTextToSize(cleanMarkdownText(summary), USABLE_WIDTH - 10);
+    const sumH = 10 + sumLines.length * 4.2;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, sumH, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 41, 59);
+    doc.text('EXAMINATION TREND SUMMARY:', MARGIN_LEFT + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    let sy = y + 10;
+    for (const l of sumLines) {
+      doc.text(l, MARGIN_LEFT + 4, sy);
+      sy += 4.2;
+    }
+    y += sumH + 6;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('I. PRIORITY FORECAST SUMMARY TABLE', MARGIN_LEFT, y);
+  y += 4;
+
+  const tableRows = predictionsList.map((item, idx) => {
+    const t = cleanMarkdownText(item.topic_or_question || item.topic || '');
+    return [
+      `#${idx + 1}`,
+      t.length > 62 ? t.slice(0, 59) + '...' : t,
+      cleanMarkdownText(item.relevant_unit || item.unit || 'Core Unit').slice(0, 22),
+      `${item.suggested_marks || 10}M`,
+      cleanMarkdownText(item.confidence_category || item.confidence || 'High').slice(0, 20),
+    ];
+  });
+  y = drawPdfTable(doc, ['#', 'Predicted Topic / Question', 'Unit', 'Marks', 'Confidence'], tableRows, y, [12, 84, 34, 18, 32]);
+  y += 6;
+
+  if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('II. DETAILED RATIONALE & SCORING STRATEGY', MARGIN_LEFT, y);
+  y += 5;
+
+  for (let i = 0; i < predictionsList.length; i++) {
+    const item = predictionsList[i];
+    const title = cleanMarkdownText(item.topic_or_question || item.topic || '');
+    const reason = cleanMarkdownText(item.reason_for_recommendation || item.reason || '');
+    const advice = cleanMarkdownText(item.preparation_advice || item.advice || '');
+    const tLines = doc.splitTextToSize(`${i + 1}. ${title} [${item.suggested_marks || 10} Marks]`, USABLE_WIDTH - 8);
+    const rLines = reason ? doc.splitTextToSize(`Rationale: ${reason}`, USABLE_WIDTH - 10) : [];
+    const aLines = advice ? doc.splitTextToSize(`Scoring Advice: ${advice}`, USABLE_WIDTH - 10) : [];
+    const cardH = 8 + tLines.length * 4.2 + rLines.length * 4 + aLines.length * 4 + 4;
+    if (y + cardH > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, cardH, 1.5, 1.5, 'FD');
+
+    let cy = y + 6;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    for (const l of tLines) {
+      doc.text(l, MARGIN_LEFT + 4, cy);
+      cy += 4.2;
+    }
+    cy += 1;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    for (const l of rLines) {
+      doc.text(l, MARGIN_LEFT + 4, cy);
+      cy += 4;
+    }
+    doc.setTextColor(21, 128, 61);
+    for (const l of aLines) {
+      doc.text(l, MARGIN_LEFT + 4, cy);
+      cy += 4;
+    }
+    y += cardH + 4;
+  }
+
+  const predSummary = [
+    `*SANKALP AI - Exam Predictions Report*`,
+    `Subject: ${subjectName} (${subjectCode})`,
+    `Predicted High-Yield Topics: ${predictionsList.length}`,
+    ``,
+    `Attached: ${filename}`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${subjectName} Predictions Report`,
+    summaryText: predSummary,
+    returnArtifact,
+  });
+}
+
+/**
+ * 8. Export Master Final Question Paper PDF (with optional Model Solutions)
+ */
+export async function exportMasterPaperPdf({ paper, includeAnswers = false, returnArtifact = false }) {
+  if (!paper) return false;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const safeTitle = (paper.subject_code || paper.paper_title || 'FinalPaper')
+    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+    .slice(0, 42);
+  const filename = `SANKALP_MasterPaper_${safeTitle}${includeAnswers ? '_with_Solutions' : ''}.pdf`;
+
+  let y = renderDocumentHeader(
+    doc,
+    paper.paper_title || 'MODEL UNIVERSITY EXAMINATION PAPER',
+    `${paper.subject_name || 'Subject'} (${paper.subject_code || 'N/A'}) | ${paper.course_name || 'Degree Program'}`,
+    `Time Allowed: ${paper.duration || '3 Hours'} | Maximum Marks: ${paper.max_marks || 75}${includeAnswers ? ' | WITH MODEL SOLUTIONS' : ''}`
+  );
+
+  if (Array.isArray(paper.instructions) && paper.instructions.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('GENERAL INSTRUCTIONS:', MARGIN_LEFT, y);
+    y += 4.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(51, 65, 85);
+    paper.instructions.forEach((ins, idx) => {
+      const iLines = doc.splitTextToSize(`${idx + 1}. ${cleanMarkdownText(ins)}`, USABLE_WIDTH - 4);
+      if (y + iLines.length * 4 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+      for (const l of iLines) {
+        doc.text(l, MARGIN_LEFT + 2, y);
+        y += 4;
+      }
+    });
+    y += 4;
+  }
+
+  for (const sec of paper.sections || []) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFillColor(15, 23, 42);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, 8, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(255, 255, 255);
+    doc.text(`${cleanMarkdownText(sec.section_name || 'SECTION')} (${sec.total_marks || ''} Marks)`, MARGIN_LEFT + 4, y + 5.5);
+    y += 10;
+
+    if (sec.section_instructions) {
+      const sLines = doc.splitTextToSize(cleanMarkdownText(sec.section_instructions), USABLE_WIDTH);
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      for (const l of sLines) {
+        doc.text(l, MARGIN_LEFT, y);
+        y += 4;
+      }
+      y += 2;
+    }
+
+    for (const q of sec.questions || []) {
+      const qHead = `${q.q_num || ''}. ${cleanMarkdownText(q.question || '')} [${q.marks || 10} Marks]`;
+      const qLines = doc.splitTextToSize(qHead, USABLE_WIDTH - 4);
+      if (y + qLines.length * 4.4 + 6 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(15, 23, 42);
+      for (const l of qLines) {
+        doc.text(l, MARGIN_LEFT + 2, y);
+        y += 4.3;
+      }
+
+      if (q.or_question) {
+        const orLines = doc.splitTextToSize(`OR: ${cleanMarkdownText(q.or_question)}`, USABLE_WIDTH - 8);
+        if (y + orLines.length * 4.2 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.2);
+        doc.setTextColor(51, 65, 85);
+        for (const l of orLines) {
+          doc.text(l, MARGIN_LEFT + 6, y);
+          y += 4.2;
+        }
+      }
+
+      if (includeAnswers && q.model_solution) {
+        y += 1.5;
+        const blocks = parseMarkdownBlocks(q.model_solution);
+        y = renderFormattedBlocks(doc, blocks, y);
+      }
+      y += 3.5;
+    }
+  }
+
+  const paperSummary = [
+    `*SANKALP AI - ${paper.paper_title || 'Final Model Paper'}*`,
+    `Subject: ${paper.subject_name || ''} (${paper.subject_code || ''})`,
+    `Max Marks: ${paper.max_marks || 75} | Duration: ${paper.duration || '3 Hours'}`,
+    includeAnswers ? 'Includes complete model solutions' : 'Exam Question Paper PDF',
+    ``,
+    `Attached: ${filename}`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: paper.paper_title || 'Final Model Question Paper',
+    summaryText: paperSummary,
+    returnArtifact,
+  });
+}
+
+/**
+ * 9. Export Personalized Study Plan Timetable PDF
+ */
+export async function exportStudyPlanPdf({
+  studyPlan,
+  courseName = 'University Exam',
+  semesterName = 'Semester',
+  dailyHours = 4,
+  examDate = '',
+  returnArtifact = false,
+}) {
+  if (!studyPlan) return false;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const safeTitle = (studyPlan.plan_title || semesterName || 'StudyPlan')
+    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+    .slice(0, 40);
+  const filename = `SANKALP_StudyPlan_${safeTitle}_${new Date().toISOString().split('T')[0]}.pdf`;
+
+  let y = renderDocumentHeader(
+    doc,
+    (studyPlan.plan_title || 'PERSONALIZED EXAMINATION STUDY PLAN').toUpperCase(),
+    `${courseName} | ${semesterName}`,
+    `Target Exam Date: ${examDate || 'Upcoming'} | Daily Commitment: ${dailyHours} Hours | Days Planned: ${studyPlan.daily_schedule?.length || 0}`
+  );
+
+  if (studyPlan.strategy_overview) {
+    const sLines = doc.splitTextToSize(cleanMarkdownText(studyPlan.strategy_overview), USABLE_WIDTH - 10);
+    const sH = 10 + sLines.length * 4.2;
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, sH, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 41, 59);
+    doc.text('AI PREPARATION STRATEGY:', MARGIN_LEFT + 4, y + 5.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    let sy = y + 10;
+    for (const l of sLines) {
+      doc.text(l, MARGIN_LEFT + 4, sy);
+      sy += 4.2;
+    }
+    y += sH + 6;
+  }
+
+  if (Array.isArray(studyPlan.daily_schedule) && studyPlan.daily_schedule.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('I. DAY-BY-DAY STUDY TIMETABLE', MARGIN_LEFT, y);
+    y += 4;
+
+    const rows = studyPlan.daily_schedule.map((item, idx) => [
+      `Day ${item.day || idx + 1}`,
+      `${cleanMarkdownText(item.subject || '')}${item.topics?.length ? `\nTopics: ${cleanMarkdownText(item.topics.join(', '))}` : ''}`,
+      cleanMarkdownText(item.session_type || 'Study'),
+      `${item.target_hours || dailyHours}h`,
+    ]);
+    y = drawPdfTable(doc, ['Day', 'Subject & Focus Topics', 'Session Type', 'Hours'], rows, y, [18, 114, 30, 18]);
+    y += 6;
+  }
+
+  if (Array.isArray(studyPlan.final_revision_checklist) && studyPlan.final_revision_checklist.length > 0) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('II. PRE-EXAM FINAL REVISION CHECKLIST', MARGIN_LEFT, y);
+    y += 5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(30, 41, 59);
+    studyPlan.final_revision_checklist.forEach((chk, i) => {
+      const cLines = doc.splitTextToSize(`${i + 1}. [ ] ${cleanMarkdownText(chk)}`, USABLE_WIDTH - 4);
+      if (y + cLines.length * 4.2 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+      for (const l of cLines) {
+        doc.text(l, MARGIN_LEFT + 2, y);
+        y += 4.2;
+      }
+    });
+  }
+
+  const planSummary = [
+    `*SANKALP AI - ${studyPlan.plan_title || 'Study Plan Timetable'}*`,
+    `Scope: ${courseName} (${semesterName})`,
+    `Schedule: ${studyPlan.daily_schedule?.length || 0} Days | ${dailyHours} hrs/day | Exam: ${examDate || 'Upcoming'}`,
+    ``,
+    `Attached: ${filename}`,
+  ].join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: studyPlan.plan_title || 'Study Plan Timetable',
+    summaryText: planSummary,
+    returnArtifact,
+  });
+}
+
+/**
+ * 10. Export Official Placement & HR Mock Interview Scorecard PDF
+ */
+export async function exportPlacementScorecardPdf({
+  finalReport,
+  vivaHistory = [],
+  candidateName = '',
+  interviewerName = 'Ananya',
+  department = 'Computer Science & IT',
+  targetRole = 'Software Developer',
+  roundType = 'mixed',
+  experienceLevel = 'fresher',
+  resumeFileName = '',
+  language = 'english',
+  persona = 'strict',
+  returnArtifact = false,
+}) {
+  if (!finalReport) return false;
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const safeCandidate = cleanMarkdownText(candidateName || finalReport.candidateName || '').trim();
+  const safeRole = cleanMarkdownText(targetRole || 'Candidate')
+    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+    .slice(0, 32);
+  const dateStr = new Date().toISOString().split('T')[0];
+  const filename = `SANKALP_Placement_Scorecard_${safeRole}_${dateStr}.pdf`;
+
+  const totalQ = finalReport.total_questions || finalReport.max_possible_score / 10 || vivaHistory.length || 5;
+  const maxScore = finalReport.max_possible_score || totalQ * 10 || 50;
+  const rawScore = finalReport.overall_score ?? vivaHistory.reduce((s, v) => s + (Number(v.marks ?? v.score ?? 0) || 0), 0);
+  const percentage = finalReport.percentage ?? Math.round((rawScore / Math.max(maxScore, 1)) * 100);
+  const hiringRec = finalReport.hiring_recommendation || (percentage >= 75 ? 'Shortlist / Good Fit' : percentage >= 55 ? 'Borderline / Needs Prep' : 'Not Ready Yet');
+  const resumeNote = resumeFileName ? `Resume Analyzed (${resumeFileName})` : 'No Resume Attached';
+
+  let y = renderDocumentHeader(
+    doc,
+    'PLACEMENT & HR MOCK INTERVIEW SCORECARD',
+    `${safeCandidate ? `${safeCandidate}  |  ` : ''}${cleanMarkdownText(targetRole)}  |  ${cleanMarkdownText(department)}`,
+    `Interviewer: ${cleanMarkdownText(finalReport.interviewerName || interviewerName)} | Round: ${String(roundType).toUpperCase()} | Level: ${String(experienceLevel).toUpperCase()} | Mode: ${String(language).toUpperCase()} | ${resumeNote}`
+  );
+
+  // 1. Score & Hiring Verdict Hero Card
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, 24, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`${rawScore} / ${maxScore}`, MARGIN_LEFT + 6, y + 11.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`READINESS: ${percentage}%`, MARGIN_LEFT + 6, y + 18);
+
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(MARGIN_LEFT + 54, y + 4.5, 42, 14, 2, 2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(cleanMarkdownText(hiringRec).slice(0, 22), MARGIN_LEFT + 75, y + 13, { align: 'center' });
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(percentage >= 60 ? 21 : 180, percentage >= 60 ? 128 : 83, percentage >= 60 ? 61 : 9);
+  doc.text(`Grade: ${cleanMarkdownText(finalReport.grade || `${percentage}%`)}`, MARGIN_LEFT + 102, y + 10.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Turns Evaluated: ${vivaHistory.length} | ${resumeNote}`, MARGIN_LEFT + 102, y + 17);
+  y += 29;
+
+  // Panel Final Remarks
+  const remarksText = cleanMarkdownText(finalReport.examiner_final_remarks || finalReport.verdict || '');
+  if (remarksText) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    const rLines = doc.splitTextToSize(`"${remarksText}"`, USABLE_WIDTH - 14);
+    const boxH = 8 + rLines.length * 4.2;
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, boxH, 1.5, 1.5, 'FD');
+    doc.setFillColor(14, 165, 233);
+    doc.rect(MARGIN_LEFT, y, 2.5, boxH, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 41, 59);
+    doc.text('HIRING PANEL SUMMARY VERDICT:', MARGIN_LEFT + 6, y + 5);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8);
+    doc.setTextColor(71, 85, 105);
+    let ry = y + 9.5;
+    for (const l of rLines) {
+      doc.text(l, MARGIN_LEFT + 6, ry);
+      ry += 4.2;
+    }
+    y += boxH + 6;
+  }
+
+  // 2. 4-Axis Placement Competency Matrix
+  const comp = finalReport.competencies || {};
+  const compItems = [
+    ['Technical & Domain Depth', comp.technical_depth],
+    ['Communication & Clarity', comp.communication_clarity],
+    ['Problem Solving & Structured Logic', comp.problem_solving],
+    ['Role & Resume Alignment', comp.role_resume_fit],
+  ].filter(([, val]) => val !== undefined && val !== null);
+
+  if (compItems.length > 0) {
+    if (y + 24 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('I. INTERVIEW COMPETENCY MATRIX', MARGIN_LEFT, y);
+    y += 4.5;
+
+    const compRows = compItems.map(([label, score]) => {
+      const n = Math.min(Math.max(Number(score) || 0, 0), 10);
+      const band = n >= 8 ? 'Strong / Ready' : n >= 6 ? 'Good / Competitive' : n >= 4 ? 'Developing' : 'Focus Area';
+      return [label, `${n.toFixed(1)} / 10`, band];
+    });
+    y = drawPdfTable(doc, ['Competency Axis', 'Score', 'Panel Rating'], compRows, y, [104, 34, 42]);
+    y += 6;
+  }
+
+  // 3. Strengths & Prep Areas
+  const strengths = Array.isArray(finalReport.strengths) ? finalReport.strengths : [];
+  const improvements = Array.isArray(finalReport.improvements) ? finalReport.improvements : [];
+  if (strengths.length > 0 || improvements.length > 0) {
+    if (y + 22 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('II. KEY STRENGTHS & PREPARATION ROADMAP', MARGIN_LEFT, y);
+    y += 4.5;
+
+    const feedbackRows = [
+      ...strengths.map((s) => ['Strength', cleanMarkdownText(String(s))]),
+      ...improvements.map((imp) => ['To Improve', cleanMarkdownText(String(imp))]),
+    ];
+    y = drawPdfTable(doc, ['Dimension', 'Panel Observation'], feedbackRows, y, [32, 148]);
+    y += 6;
+  }
+
+  // 4. Question-by-Question Transcript & Benchmark Answer
+  if (Array.isArray(vivaHistory) && vivaHistory.length > 0) {
+    if (y + 18 > MAX_Y) { doc.addPage(); y = HEADER_START_Y + 6; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text('III. INTERVIEW TRANSCRIPT & BENCHMARK RESPONSES', MARGIN_LEFT, y);
+    y += 5;
+
+    for (let idx = 0; idx < vivaHistory.length; idx++) {
+      const v = vivaHistory[idx];
+      const qScore = Number(v.score ?? v.marks ?? 0) || 0;
+      const qLines = doc.splitTextToSize(cleanMarkdownText(v.question || ''), USABLE_WIDTH - 12);
+      const ansLines = doc.splitTextToSize(
+        v.answer ? `"${cleanMarkdownText(v.answer)}"` : '"Skipped / No spoken response"',
+        USABLE_WIDTH - 16
+      );
+      const fbLines = doc.splitTextToSize(
+        cleanMarkdownText(v.feedback || 'Evaluated by hiring panel.'),
+        USABLE_WIDTH - 16
+      );
+      const modelLines = v.modelAnswer
+        ? doc.splitTextToSize(cleanMarkdownText(v.modelAnswer), USABLE_WIDTH - 16)
+        : [];
+
+      const estH = 26 + (qLines.length + ansLines.length + fbLines.length + modelLines.length) * 4.1;
+      if (y + estH > MAX_Y) {
+        doc.addPage();
+        y = HEADER_START_Y + 6;
+      }
+
+      doc.setFillColor(241, 245, 249);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(MARGIN_LEFT, y, USABLE_WIDTH, 8, 1.5, 1.5, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(30, 41, 59);
+      doc.text(`Q${idx + 1}${v.topic ? ` • ${cleanMarkdownText(v.topic).slice(0, 42)}` : ''}`, MARGIN_LEFT + 4, y + 5.5);
+      doc.setTextColor(qScore >= 6 ? 21 : 185, qScore >= 6 ? 128 : 28, qScore >= 6 ? 61 : 28);
+      doc.text(`Score: ${qScore} / 10`, MARGIN_LEFT + USABLE_WIDTH - 4, y + 5.5, { align: 'right' });
+      y += 11;
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.4);
+      doc.setTextColor(15, 23, 42);
+      for (const l of qLines) {
+        doc.text(l, MARGIN_LEFT + 4, y);
+        y += 4.1;
+      }
+      y += 1.5;
+
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.9);
+      doc.setTextColor(51, 65, 85);
+      for (const l of ansLines) {
+        doc.text(`Answer: ${l}`, MARGIN_LEFT + 4, y);
+        y += 3.9;
+      }
+      y += 1.5;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.9);
+      doc.setTextColor(146, 64, 14);
+      for (const l of fbLines) {
+        doc.text(`Panel Note: ${l}`, MARGIN_LEFT + 4, y);
+        y += 3.9;
+      }
+
+      if (modelLines.length > 0) {
+        y += 1;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.9);
+        doc.setTextColor(21, 128, 61);
+        for (const l of modelLines) {
+          doc.text(`Benchmark: ${l}`, MARGIN_LEFT + 4, y);
+          y += 3.9;
+        }
+      }
+      y += 5;
+    }
+  }
+
+  const summaryText = [
+    `*SANKALP AI - Placement & HR Interview Scorecard*`,
+    `Role: ${targetRole} (${department})`,
+    `Readiness: ${rawScore}/${maxScore} (${percentage}%) - ${hiringRec}`,
+    resumeFileName ? `Resume Reviewed: ${resumeFileName}` : '',
+    ``,
+    `Attached: ${filename}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return finalizePdfOutput(doc, {
+    filename,
+    title: `${targetRole} Placement Scorecard`,
+    summaryText,
+    returnArtifact,
   });
 }
 

@@ -19,11 +19,15 @@ import {
   Check,
   ChevronDown,
   SlidersHorizontal,
+  Download,
 } from 'lucide-react';
 import { aiApi, publicApi } from '../lib/api';
 import useAppStore from '../store/appStore';
 import LoadingSpinner from '../components/common/LoadingSpinner';
 import PageHeader from '../components/common/PageHeader';
+import { exportStudyPlanPdf } from '../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 import toast from 'react-hot-toast';
 
 export default function Planner() {
@@ -54,6 +58,8 @@ export default function Planner() {
   const [completedTasks, setCompletedTasks] = useState({});
   const [mobileConfigOpen, setMobileConfigOpen] = useState(() => !localStorage.getItem('sankalp_study_plan'));
   const [mobileStrategyOpen, setMobileStrategyOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
   // Load semester subjects when selectedSemester is active
   useEffect(() => {
@@ -136,6 +142,45 @@ export default function Planner() {
     window.print();
   };
 
+  const handleExportPlanPdf = async () => {
+    if (!studyPlan || downloadingPdf) return;
+    setDownloadingPdf(true);
+    const toastId = toast.loading('Generating Study Timetable PDF...');
+    try {
+      await exportStudyPlanPdf({
+        studyPlan,
+        courseName: selectedCourse?.name || 'University Exam',
+        semesterName: selectedSemester?.name || 'Semester',
+        dailyHours,
+        examDate,
+      });
+      toast.success('Study Timetable PDF downloaded!', { id: toastId });
+    } catch (err) {
+      toast.error('Failed to generate PDF: ' + (err?.message || 'Error'), { id: toastId });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleSharePlanWhatsApp = async () => {
+    if (!studyPlan || sharingWhatsapp) return;
+    setSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportStudyPlanPdf({
+          studyPlan,
+          courseName: selectedCourse?.name || 'University Exam',
+          semesterName: selectedSemester?.name || 'Semester',
+          dailyHours,
+          examDate,
+          returnArtifact: true,
+        })
+      );
+    } finally {
+      setSharingWhatsapp(false);
+    }
+  };
+
   // Progress calculations
   const totalDays = studyPlan?.daily_schedule?.length || 0;
   const completedCount = studyPlan?.daily_schedule?.filter((item, idx) => {
@@ -176,14 +221,26 @@ export default function Planner() {
               </button>
             )}
             {studyPlan && (
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="p-2 rounded-xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300 cursor-pointer"
-                title="Print Timetable"
-              >
-                <Printer className="w-4 h-4" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportPlanPdf}
+                  disabled={downloadingPdf}
+                  className="p-2 rounded-xl bg-white dark:bg-[#0b0b0b] border border-gray-200 dark:border-neutral-800 text-gray-700 dark:text-gray-300 cursor-pointer disabled:opacity-50"
+                  title="Download Timetable PDF"
+                >
+                  {downloadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSharePlanWhatsApp}
+                  disabled={sharingWhatsapp}
+                  className="p-2 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white cursor-pointer disabled:opacity-50"
+                  title="Share Timetable PDF via WhatsApp"
+                >
+                  {sharingWhatsapp ? <Loader2 className="w-4 h-4 animate-spin" /> : <WhatsAppIcon className="w-4 h-4" />}
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -474,13 +531,34 @@ export default function Planner() {
           badge={selectedSemester ? selectedSemester.name : 'Study Plan'}
           actions={
             studyPlan && (
-              <button
-                onClick={handlePrint}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors print:hidden"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Timetable</span>
-              </button>
+              <div className="flex items-center gap-2 print:hidden">
+                <button
+                  type="button"
+                  onClick={handleExportPlanPdf}
+                  disabled={downloadingPdf}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-100 dark:text-black transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {downloadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  <span>Export PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSharePlanWhatsApp}
+                  disabled={sharingWhatsapp}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1fb858] text-white transition-colors cursor-pointer disabled:opacity-50"
+                  title="Share Study Plan PDF via WhatsApp"
+                >
+                  {sharingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <WhatsAppIcon className="w-3.5 h-3.5" />}
+                  <span>Share PDF</span>
+                </button>
+                <button
+                  onClick={handlePrint}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Timetable</span>
+                </button>
+              </div>
             )
           }
         />

@@ -8,10 +8,11 @@
 import { exportMentorChatPdf } from './pdfExport';
 
 const DB_NAME = 'SankalpMentorDB';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_NAME = 'subject_chats';
 const SETTINGS_STORE_NAME = 'app_settings';
 const CACHE_STORE_NAME = 'response_cache';
+const LOCAL_DOCS_STORE_NAME = 'local_subject_docs';
 
 function isIndexedDBAvailable() {
   return typeof window !== 'undefined' && 'indexedDB' in window;
@@ -48,6 +49,12 @@ export function openDB() {
         const cacheStore = db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'cache_key' });
         cacheStore.createIndex('subject_id', 'subject_id', { unique: false });
         cacheStore.createIndex('created_at', 'created_at', { unique: false });
+      }
+
+      // Browser-only uploaded PDF/Image docs scoped by subject (never sent to DB)
+      if (!db.objectStoreNames.contains(LOCAL_DOCS_STORE_NAME)) {
+        const docsStore = db.createObjectStore(LOCAL_DOCS_STORE_NAME, { keyPath: 'subject_id' });
+        docsStore.createIndex('updated_at', 'updated_at', { unique: false });
       }
     };
 
@@ -331,12 +338,13 @@ export async function getAllSubjectChats() {
  * @param {string} subjectCode
  * @param {Array} messages
  */
-export async function exportChatToPdf(subjectName, subjectCode, messages) {
+export async function exportChatToPdf(subjectName, subjectCode, messages, options = {}) {
   if (!messages || messages.length === 0) return false;
   return await exportMentorChatPdf({
     subjectName,
     subjectCode,
     messages,
+    ...options,
   });
 }
 
@@ -563,6 +571,93 @@ export async function saveCachedResponse(cacheKey, responseData, subjectId = 'ge
           data: responseData,
           created_at: new Date().toISOString(),
         });
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Retrieve browser-only uploaded files/images for a subject from IndexedDB
+ * @param {string} subjectId
+ * @returns {Promise<Array>}
+ */
+export async function getSubjectLocalDocs(subjectId) {
+  if (!subjectId) return [];
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      try {
+        if (!db.objectStoreNames.contains(LOCAL_DOCS_STORE_NAME)) {
+          return resolve([]);
+        }
+        const tx = db.transaction(LOCAL_DOCS_STORE_NAME, 'readonly');
+        const store = tx.objectStore(LOCAL_DOCS_STORE_NAME);
+        const req = store.get(String(subjectId));
+        req.onsuccess = () => resolve(Array.isArray(req.result?.docs) ? req.result.docs : []);
+        req.onerror = () => resolve([]);
+      } catch {
+        resolve([]);
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Persist uploaded files/images ONLY in browser IndexedDB for this subject
+ * @param {string} subjectId
+ * @param {Array} docs
+ */
+export async function saveSubjectLocalDocs(subjectId, docs = []) {
+  if (!subjectId) return false;
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      try {
+        if (!db.objectStoreNames.contains(LOCAL_DOCS_STORE_NAME)) {
+          return resolve(false);
+        }
+        const tx = db.transaction(LOCAL_DOCS_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(LOCAL_DOCS_STORE_NAME);
+        const req = store.put({
+          subject_id: String(subjectId),
+          docs: Array.isArray(docs) ? docs : [],
+          updated_at: new Date().toISOString(),
+        });
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Delete browser-only uploaded files/images for a subject
+ * @param {string} subjectId
+ */
+export async function clearSubjectLocalDocs(subjectId) {
+  if (!subjectId) return false;
+  try {
+    const db = await openDB();
+    return new Promise((resolve) => {
+      try {
+        if (!db.objectStoreNames.contains(LOCAL_DOCS_STORE_NAME)) {
+          return resolve(true);
+        }
+        const tx = db.transaction(LOCAL_DOCS_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(LOCAL_DOCS_STORE_NAME);
+        const req = store.delete(String(subjectId));
         req.onsuccess = () => resolve(true);
         req.onerror = () => resolve(false);
       } catch {

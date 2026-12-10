@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -25,10 +25,18 @@ import {
   Mic,
   Terminal,
   Briefcase,
+  Layers,
+  Pin,
 } from 'lucide-react';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 import { APP_NAME } from '../../lib/constants';
+import {
+  PRIMARY_WORKSPACE_TOOLS,
+  ALL_SECONDARY_TOOLS,
+  MAX_PINNED_TOOLS,
+  getCourseOrderedLabs,
+} from '../../lib/navigationTools';
 import toast from 'react-hot-toast';
 
 const ICONS = {
@@ -47,6 +55,7 @@ const ICONS = {
   Mic,
   Terminal,
   Briefcase,
+  Layers,
 };
 
 export default function Sidebar() {
@@ -68,64 +77,92 @@ export default function Sidebar() {
     subjects,
     selectedSubject,
     setSelectedSubject,
+    pinnedToolPaths,
+    togglePinnedTool,
   } = useAppStore();
 
-  const { isInstallable, isInstalled, isIos, promptInstall } = usePwaStore();
+  const { isInstalled, promptInstall } = usePwaStore();
 
   const closeMobileNav = useCallback(() => {
     setMobileNavOpen(false);
   }, [setMobileNavOpen]);
 
-  // Top-Level Flagship Links (1-Click Core Access)
-  const primaryLinks = [
-    { label: 'AI Viva Room', path: '/viva', icon: 'Mic', highlight: true, badge: 'NEW', isNew: true },
-    { label: 'Exam Desk (Home)', path: '/dashboard', icon: 'Home' },
-    { label: 'AI Exam Mentor', path: '/mentor', icon: 'Bot', highlight: true, badge: 'AI' },
-  ];
+  // Core 1-Click Workspace Links
+  const primaryLinks = useMemo(
+    () =>
+      PRIMARY_WORKSPACE_TOOLS.map((t) => ({
+        ...t,
+        label: t.sidebarLabel || t.label,
+      })),
+    []
+  );
 
-  // Collapsible Sub-link Groups (Zero Clutter, 100% Links Preserved)
-  const subLinkGroups = [
-    {
-      id: 'papers',
-      title: 'Exam Papers & Syllabus',
-      icon: 'FolderTree',
-      items: [
-        { label: '5-Year Final Paper', path: '/predictions', icon: 'TrendingUp', badge: '5-Yr' },
-        { label: 'Important Topics', path: '/topics', icon: 'Star' },
-        { label: 'Papers & Syllabus', path: '/library', icon: 'FolderTree' },
-      ],
-    },
-    {
-      id: 'practice',
-      title: 'Practice & Mock Tests',
-      icon: 'PenTool',
-      items: [
-        { label: 'Business Case War Room', path: '/business-lab', icon: 'Briefcase', badge: 'MBA' },
-        { label: 'Coding Practice Lab', path: '/coding-lab', icon: 'Terminal', badge: 'LAB' },
-        { label: 'Practice Questions', path: '/practice', icon: 'PenTool' },
-        { label: 'Timed Mock Tests', path: '/tests', icon: 'ClipboardCheck' },
-        { label: 'Study Planner', path: '/planner', icon: 'Calendar' },
-      ],
-    },
-    {
-      id: 'notes',
-      title: 'Revision & Help',
-      icon: 'Bookmark',
-      items: [
-        { label: '1-Page Revision', path: '/revision', icon: 'RotateCcw' },
-        { label: 'Saved Notes', path: '/bookmarks', icon: 'Bookmark' },
-        { label: 'User Guide', path: '/guide', icon: 'BookOpen', badge: 'Guide' },
-        { label: 'Settings', path: '/settings', icon: 'Settings' },
-      ],
-    },
-  ];
+  // Synced Pinned Tools
+  const pinnedTools = useMemo(
+    () =>
+      (pinnedToolPaths || [])
+        .map((path) => ALL_SECONDARY_TOOLS.find((t) => t.path === path))
+        .filter(Boolean)
+        .map((t) => ({ ...t, label: t.sidebarLabel || t.label })),
+    [pinnedToolPaths]
+  );
 
-  // Expand / Collapse State for Groups
+  // Clean 3-Group Secondary Modules (Course-aware Lab ordering)
+  const subLinkGroups = useMemo(() => {
+    const prepItems = ALL_SECONDARY_TOOLS.filter((t) => t.group === 'prep').map((t) => ({
+      ...t,
+      label: t.sidebarLabel || t.label,
+    }));
+    const labItems = getCourseOrderedLabs(selectedCourse).map((t) => ({
+      ...t,
+      label: t.sidebarLabel || t.label,
+    }));
+    const appItems = ALL_SECONDARY_TOOLS.filter((t) => t.group === 'tools').map((t) => ({
+      ...t,
+      label: t.sidebarLabel || t.label,
+    }));
+
+    return [
+      {
+        id: 'prep',
+        title: 'Exam Prep',
+        icon: 'PenTool',
+        items: prepItems,
+      },
+      {
+        id: 'labs',
+        title: 'Interactive Labs',
+        icon: 'Terminal',
+        items: labItems,
+      },
+      {
+        id: 'tools',
+        title: 'Plan & App',
+        icon: 'Calendar',
+        items: appItems,
+      },
+    ];
+  }, [selectedCourse]);
+
+  // Keep only Exam Prep open by default for low visual clutter
   const [openGroups, setOpenGroups] = useState({
-    papers: true,
-    practice: true,
-    notes: false,
+    prep: true,
+    labs: false,
+    tools: false,
   });
+
+  const handleTogglePin = (tool, e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const res = togglePinnedTool(tool.path);
+    if (res.action === 'limit') {
+      toast.error(`Pin up to ${MAX_PINNED_TOOLS} tools. Unpin one first.`);
+    } else if (res.action === 'pinned') {
+      toast.success(`Pinned ${tool.label}`, { duration: 1500 });
+    } else if (res.action === 'unpinned') {
+      toast.success(`Unpinned ${tool.label}`, { duration: 1500 });
+    }
+  };
 
   const toggleGroup = (groupId) => {
     setOpenGroups((prev) => ({
@@ -142,7 +179,7 @@ export default function Sidebar() {
         setOpenGroups((prev) => ({ ...prev, [group.id]: true }));
       }
     });
-  }, [location.pathname]);
+  }, [location.pathname, subLinkGroups]);
 
   // Whenever user navigates to any route or search params change, automatically close the mobile drawer
   useEffect(() => {
@@ -359,6 +396,57 @@ export default function Sidebar() {
               })}
             </div>
 
+            {/* Pinned Tools Quick Section (Synced with Mobile Bottom Sheet) */}
+            {pinnedTools.length > 0 && (
+              <div className="space-y-1 pt-0.5">
+                <p className="px-3 pb-0.5 text-[10px] font-mono font-semibold tracking-widest uppercase text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
+                  <Pin className="w-3 h-3" />
+                  <span>Pinned</span>
+                </p>
+                {pinnedTools.map((tool) => {
+                  const Icon = ICONS[tool.icon] || Star;
+                  return (
+                    <NavLink
+                      key={`sb-pin-${tool.path}`}
+                      to={tool.path}
+                      onClick={closeMobileNav}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs transition-all group/pin cursor-pointer ${
+                          isActive
+                            ? 'bg-sky-600 text-white font-bold shadow-2xs'
+                            : 'text-gray-700 dark:text-gray-300 font-semibold hover:bg-sky-50/70 dark:hover:bg-sky-950/30 hover:text-gray-950 dark:hover:text-white'
+                        }`
+                      }
+                    >
+                      {({ isActive }) => (
+                        <>
+                          <Icon
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              isActive ? 'text-white' : 'text-sky-600 dark:text-sky-400'
+                            }`}
+                          />
+                          <span className="truncate flex-1">{tool.label}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => handleTogglePin(tool, e)}
+                            title="Unpin tool"
+                            aria-label={`Unpin ${tool.label}`}
+                            className={`opacity-0 group-hover/pin:opacity-100 p-0.5 rounded transition-opacity ${
+                              isActive
+                                ? 'text-white/80 hover:text-white'
+                                : 'text-gray-400 hover:text-sky-600 dark:hover:text-sky-400'
+                            }`}
+                          >
+                            <Pin className="w-3 h-3" />
+                          </button>
+                        </>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Collapsible Sub-link Groups */}
             <div className="pt-1 space-y-2">
               <p className="px-3 text-[10px] font-mono font-semibold tracking-widest uppercase text-gray-400 dark:text-neutral-500">
@@ -410,13 +498,14 @@ export default function Sidebar() {
                           <div className="ml-4 pl-2.5 border-l border-gray-200/90 dark:border-neutral-800/90 space-y-0.5 py-1">
                             {group.items.map((sub) => {
                               const SubIcon = ICONS[sub.icon] || Star;
+                              const isPinned = (pinnedToolPaths || []).includes(sub.path);
                               return (
                                 <NavLink
                                   key={sub.path}
                                   to={sub.path}
                                   onClick={closeMobileNav}
                                   className={({ isActive }) =>
-                                    `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-all duration-150 cursor-pointer border ${isActive
+                                    `flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-all duration-150 cursor-pointer border group/sub ${isActive
                                       ? 'bg-gray-900/5 dark:bg-white/[0.08] text-gray-950 dark:text-white font-semibold border-gray-200/80 dark:border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                                       : 'border-transparent text-gray-600 dark:text-gray-400 font-medium hover:text-gray-950 dark:hover:text-white hover:bg-gray-100/60 dark:hover:bg-white/[0.04] hover:translate-x-0.5'
                                     }`
@@ -426,18 +515,31 @@ export default function Sidebar() {
                                     <>
                                       <SubIcon
                                         className={`w-3.5 h-3.5 shrink-0 ${isActive
-                                            ? 'text-indigo-600 dark:text-white'
+                                            ? 'text-sky-600 dark:text-white'
                                             : 'text-gray-400 dark:text-neutral-500'
                                           }`}
                                       />
                                       <span className="truncate flex-1">{sub.label}</span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleTogglePin(sub, e)}
+                                        title={isPinned ? 'Unpin shortcut' : 'Pin shortcut'}
+                                        aria-label={isPinned ? `Unpin ${sub.label}` : `Pin ${sub.label}`}
+                                        className={`p-0.5 rounded transition-opacity ${
+                                          isPinned
+                                            ? 'opacity-100 text-sky-600 dark:text-sky-400'
+                                            : 'opacity-0 group-hover/sub:opacity-100 text-gray-400 hover:text-sky-600 dark:hover:text-sky-400'
+                                        }`}
+                                      >
+                                        <Pin className="w-3 h-3" />
+                                      </button>
                                       {sub.badge && !isActive && (
                                         <span className="px-1.5 py-0.2 rounded-full text-[8.5px] font-mono font-semibold uppercase bg-gray-100 dark:bg-neutral-900 text-gray-500 dark:text-gray-400 border border-gray-200/60 dark:border-neutral-800">
                                           {sub.badge}
                                         </span>
                                       )}
                                       {isActive && (
-                                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-white shrink-0" />
+                                        <span className="w-1.5 h-1.5 rounded-full bg-sky-600 dark:bg-white shrink-0" />
                                       )}
                                     </>
                                   )}

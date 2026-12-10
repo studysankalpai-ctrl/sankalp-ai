@@ -5,12 +5,13 @@ import Header from './Header';
 import MobileBottomNav from './MobileBottomNav';
 import MobileContextSheet from './MobileContextSheet';
 import SearchModal from '../common/SearchModal';
+import WhatsAppPdfShareModal from '../common/WhatsAppPdfShareModal';
 import ErrorBoundary from '../common/ErrorBoundary';
 import useAppStore from '../../store/appStore';
 import { usePwaStore } from '../../store/pwaStore';
 
 export default function AppLayout() {
-  const { sidebarCollapsed, initTheme, initAiCredentials, setMobileNavOpen, setAcademicSheetOpen } = useAppStore();
+  const { sidebarCollapsed, initTheme, initAiCredentials, setMobileNavOpen, setAcademicSheetOpen, recordRecentTool } = useAppStore();
   const { initPwa } = usePwaStore();
   const location = useLocation();
   const isPdfPage = location.pathname.startsWith('/pdf/');
@@ -26,11 +27,19 @@ export default function AppLayout() {
     initPwa();
   }, [initTheme, initAiCredentials, initPwa]);
 
-  // Automatically close mobile drawers/sheets whenever navigating to any page
+  // Automatically close mobile drawers/sheets & track recent tool whenever navigating
   useEffect(() => {
     setMobileNavOpen(false);
     setAcademicSheetOpen(false);
-  }, [location.pathname, location.search, setMobileNavOpen, setAcademicSheetOpen]);
+    recordRecentTool(location.pathname);
+  }, [location.pathname, location.search, setMobileNavOpen, setAcademicSheetOpen, recordRecentTool]);
+
+  // Prevent accidental outer document/container scroll offset on full-bleed pages like Mentor
+  useEffect(() => {
+    if (isFullBleedPage && typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
+  }, [isFullBleedPage, location.pathname]);
 
   return (
     <div className="h-dvh w-full overflow-hidden bg-[#F7F8FC] dark:bg-black text-gray-900 dark:text-gray-100 flex flex-col selection:bg-indigo-500 selection:text-white">
@@ -42,7 +51,7 @@ export default function AppLayout() {
 
       {/* Main Content Area (Properly bounded between Header and Mobile Bottom Nav with safe-area support) */}
       <main
-        className={`flex-1 min-w-0 min-h-0 h-full transition-all duration-300 ${
+        className={`flex-1 min-w-0 min-h-0 transition-[padding] duration-200 ${
           isMentorPage ? 'pt-0' : 'pt-[calc(3.5rem+var(--mobile-top-safe))]'
         } md:pt-[calc(4rem+env(safe-area-inset-top,0px))] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0 ${
           sidebarCollapsed ? 'pl-0 md:pl-20' : 'pl-0 md:pl-64'
@@ -55,7 +64,7 @@ export default function AppLayout() {
         <div
           className={
             isFullBleedPage
-              ? 'w-full h-full flex-1 min-w-0 min-h-0 overflow-hidden'
+              ? 'w-full flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden'
               : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-3.5 sm:py-8 flex-1 w-full'
           }
         >
@@ -108,6 +117,9 @@ export default function AppLayout() {
 
       {/* Global Search Dialog */}
       <SearchModal />
+
+      {/* Global WhatsApp PDF Share Modal */}
+      <WhatsAppPdfShareModal />
     </div>
   );
 }

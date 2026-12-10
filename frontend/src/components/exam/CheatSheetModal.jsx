@@ -21,6 +21,8 @@ import useAppStore from '../../store/appStore';
 import { getCachedResponse, saveCachedResponse } from '../../lib/mentorStorage';
 import toast from 'react-hot-toast';
 import { exportCheatsheetPdf } from '../../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../../lib/whatsappShare';
+import WhatsAppIcon from '../common/WhatsAppIcon';
 
 export default function CheatSheetModal({ isOpen, onClose, subject, course, semester }) {
   const { groqApiKey, groqModel, isAiConnected } = useAppStore();
@@ -29,6 +31,7 @@ export default function CheatSheetModal({ isOpen, onClose, subject, course, seme
   const [isCached, setIsCached] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
   const cacheKey = subject?._id ? `${subject._id}:::cheatsheet` : null;
 
@@ -134,6 +137,25 @@ export default function CheatSheetModal({ isOpen, onClose, subject, course, seme
 
   const handleDownload = () => {
     handleDownloadPdf();
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (!content || sharingWhatsapp) return;
+    setSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportCheatsheetPdf({
+          subjectName: subject?.name || 'Examination Subject',
+          subjectCode: subject?.code || 'N/A',
+          courseName: course?.name || 'Degree Program',
+          semesterName: semester?.name || 'Semester',
+          content,
+          returnArtifact: true,
+        })
+      );
+    } finally {
+      setSharingWhatsapp(false);
+    }
   };
 
   return (
@@ -288,6 +310,21 @@ export default function CheatSheetModal({ isOpen, onClose, subject, course, seme
               <span>{downloadingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
             </button>
 
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              disabled={loading || !content || sharingWhatsapp}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white font-bold text-xs shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+              title="Share Cheat Sheet PDF via WhatsApp"
+            >
+              {sharingWhatsapp ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">Share PDF</span>
+            </button>
+
             {/* Print A4 / Browser Dialog */}
             <button
               onClick={handlePrint}
@@ -410,6 +447,21 @@ export default function CheatSheetModal({ isOpen, onClose, subject, course, seme
                 <Download className="w-3.5 h-3.5" />
               )}
               <span>{downloadingPdf ? 'Generating PDF...' : 'Download PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              disabled={loading || !content || sharingWhatsapp}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1fb858] text-white font-bold text-xs shadow-md disabled:opacity-50"
+              title="Share Cheat Sheet PDF via WhatsApp"
+            >
+              {sharingWhatsapp ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+              )}
+              <span>WhatsApp</span>
             </button>
 
             <button

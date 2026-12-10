@@ -15,6 +15,7 @@ import {
   Loader2,
   Printer,
   Eye,
+  Download,
 } from 'lucide-react';
 import { publicApi, aiApi } from '../lib/api';
 import useAppStore from '../store/appStore';
@@ -22,14 +23,19 @@ import LoadingSpinner from '../components/common/LoadingSpinner';
 import EmptyState from '../components/common/EmptyState';
 import PageHeader from '../components/common/PageHeader';
 import MasterPaperModal from '../components/exam/MasterPaperModal';
+import { exportPredictionsReportPdf } from '../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 import toast from 'react-hot-toast';
 
 export default function Predictions() {
-  const { selectedSubject, groqApiKey, groqModel, isAiConnected } = useAppStore();
+  const { selectedSubject, selectedCourse, groqApiKey, groqModel, isAiConnected } = useAppStore();
   const [analysis, setAnalysis] = useState(null);
   const [predictionsList, setPredictionsList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
 
   // Master Final Paper State
   const [masterPaper, setMasterPaper] = useState(null);
@@ -240,6 +246,70 @@ export default function Predictions() {
         />
       ) : (
         <div className="space-y-5">
+          {/* Prediction Report Actions Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-gray-500 dark:text-neutral-400">
+              {predictionsList.length} High-Yield Topics Analyzed
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={async () => {
+                  setDownloadingPdf(true);
+                  const toastId = toast.loading('Generating Predictions Report PDF...');
+                  try {
+                    await exportPredictionsReportPdf({
+                      subjectName: selectedSubject?.name || 'Subject',
+                      subjectCode: selectedSubject?.code || 'N/A',
+                      courseName: selectedCourse?.name || 'University Exam',
+                      summary: analysis?.analysis_data?.summary || '',
+                      yearsAnalyzed: analysis?.years_analyzed || [],
+                      predictionsList,
+                    });
+                    toast.success('Predictions PDF downloaded!', { id: toastId });
+                  } catch (err) {
+                    toast.error('Failed to download PDF: ' + (err?.message || 'Error'), { id: toastId });
+                  } finally {
+                    setDownloadingPdf(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-black hover:bg-neutral-800 text-white dark:bg-white dark:hover:bg-neutral-200 dark:text-black transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {downloadingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                <span>Export PDF</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={sharingWhatsapp}
+                onClick={async () => {
+                  setSharingWhatsapp(true);
+                  try {
+                    await shareReportPdfOnWhatsApp(() =>
+                      exportPredictionsReportPdf({
+                        subjectName: selectedSubject?.name || 'Subject',
+                        subjectCode: selectedSubject?.code || 'N/A',
+                        courseName: selectedCourse?.name || 'University Exam',
+                        summary: analysis?.analysis_data?.summary || '',
+                        yearsAnalyzed: analysis?.years_analyzed || [],
+                        predictionsList,
+                        returnArtifact: true,
+                      })
+                    );
+                  } finally {
+                    setSharingWhatsapp(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1fb858] text-white transition-colors cursor-pointer disabled:opacity-50"
+                title="Share Predictions Report PDF via WhatsApp"
+              >
+                {sharingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <WhatsAppIcon className="w-3.5 h-3.5" />}
+                <span>Share PDF</span>
+              </button>
+            </div>
+          </div>
+
           {/* Summary Banner if Available */}
           {analysis?.analysis_data?.summary && (
             <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0b0d12] border border-gray-200/90 dark:border-neutral-800 shadow-2xs">

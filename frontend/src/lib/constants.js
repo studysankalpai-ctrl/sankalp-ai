@@ -48,6 +48,7 @@ export const ADMIN_NAV = [
 ];
 
 export const MARKS_OPTIONS = [2, 5, 10, 15];
+export const MENTOR_MARKS_OPTIONS = [null, 2, 5, 10, 15];
 
 export const LANGUAGES = [
   { value: 'english', label: 'English' },
@@ -57,6 +58,7 @@ export const LANGUAGES = [
 
 export const ANSWER_STYLES = [
   { value: 'exam', label: 'Exam-Oriented Answer' },
+  { value: 'evaluate', label: 'Evaluate & Grade Answer' },
   { value: 'beginner', label: 'Beginner Explanation' },
   { value: 'detailed', label: 'Detailed Technical Analysis' },
   { value: 'revision', label: 'Quick Revision' },

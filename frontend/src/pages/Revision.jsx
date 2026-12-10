@@ -32,6 +32,8 @@ import {
 } from '../lib/mentorStorage';
 import toast from 'react-hot-toast';
 import { exportRevisionPdf } from '../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 
 export default function Revision() {
   const {
@@ -196,26 +198,26 @@ export default function Revision() {
     }
   }, [selectedSubject?._id, activeTab]);
 
+  const getRevisionTabTitle = () =>
+    activeTab === 'notes'
+      ? 'Quick Revision Notes'
+      : activeTab === 'definitions'
+      ? 'Key Definitions'
+      : activeTab === 'flashcards'
+      ? 'Revision Flashcards'
+      : 'Last-Minute Exam Checklist';
+
   const handleExportPdf = async () => {
     if (!content && flashcards.length === 0) return;
     setDownloadingPdf(true);
     const toastId = toast.loading('Preparing official Revision PDF...');
 
     try {
-      const tabTitle =
-        activeTab === 'notes'
-          ? 'Quick Revision Notes'
-          : activeTab === 'definitions'
-          ? 'Key Definitions'
-          : activeTab === 'flashcards'
-          ? 'Revision Flashcards'
-          : 'Last-Minute Exam Checklist';
-
       await exportRevisionPdf({
         subjectName: selectedSubject?.name || 'Subject',
         subjectCode: selectedSubject?.code || 'N/A',
         courseName: selectedCourse?.name || 'University Exam',
-        tabTitle,
+        tabTitle: getRevisionTabTitle(),
         content,
         flashcards: activeTab === 'flashcards' ? flashcards : [],
       });
@@ -227,6 +229,21 @@ export default function Revision() {
     } finally {
       setDownloadingPdf(false);
     }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (!content && flashcards.length === 0) return;
+    await shareReportPdfOnWhatsApp(() =>
+      exportRevisionPdf({
+        subjectName: selectedSubject?.name || 'Subject',
+        subjectCode: selectedSubject?.code || 'N/A',
+        courseName: selectedCourse?.name || 'University Exam',
+        tabTitle: getRevisionTabTitle(),
+        content,
+        flashcards: activeTab === 'flashcards' ? flashcards : [],
+        returnArtifact: true,
+      })
+    );
   };
 
   const toggleFlip = (index) => {
@@ -404,6 +421,16 @@ export default function Revision() {
                 )}
                 <span>{downloadingPdf ? 'Exporting...' : 'Export PDF'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1fb858] text-white transition-all cursor-pointer shadow-xs"
+                title="Share flashcards PDF on WhatsApp"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+                <span>Share PDF</span>
+              </button>
             </div>
           </div>
 
@@ -489,6 +516,16 @@ export default function Revision() {
                   <Download className="w-3.5 h-3.5" />
                 )}
                 <span>{downloadingPdf ? 'Exporting...' : 'Export PDF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleShareWhatsApp}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#25D366] hover:bg-[#1fb858] text-white transition-all cursor-pointer shadow-xs"
+                title="Share notes PDF on WhatsApp"
+              >
+                <WhatsAppIcon className="w-3.5 h-3.5" />
+                <span>Share PDF</span>
               </button>
 
               <button

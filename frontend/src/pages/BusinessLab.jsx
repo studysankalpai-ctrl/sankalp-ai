@@ -22,9 +22,13 @@ import {
   HelpCircle,
   Loader2,
   CheckCircle2,
+  Download,
 } from 'lucide-react';
 import { caseStudyApi } from '../lib/api';
 import useAppStore from '../store/appStore';
+import { exportBusinessAuditPdf } from '../lib/pdfExport';
+import { shareReportPdfOnWhatsApp } from '../lib/whatsappShare';
+import WhatsAppIcon from '../components/common/WhatsAppIcon';
 import toast from 'react-hot-toast';
 
 const DOMAINS = [
@@ -62,6 +66,8 @@ export default function BusinessLab() {
   // Audit / Evaluation State
   const [evaluation, setEvaluation] = useState(null);
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isSharingWhatsapp, setIsSharingWhatsapp] = useState(false);
 
   // Mobile Tab Toggle ('dossier' vs 'warroom')
   const [mobileTab, setMobileTab] = useState('warroom');
@@ -326,6 +332,46 @@ export default function BusinessLab() {
     const prev = vitalsHistory[vitalsHistory.length - 2][key];
     if (current === undefined || prev === undefined) return null;
     return current - prev;
+  };
+
+  const handleExportAuditPdf = async () => {
+    if (!currentCase || !evaluation || isExportingPdf) return;
+    setIsExportingPdf(true);
+    const toastId = toast.loading('Generating Boardroom Audit PDF...');
+    try {
+      await exportBusinessAuditPdf({
+        currentCase,
+        evaluation,
+        vitals,
+        decisionHistory,
+        consequenceHistory,
+      });
+      toast.success('Audit Report PDF downloaded!', { id: toastId });
+    } catch (err) {
+      console.error('Audit PDF export error:', err);
+      toast.error('Failed to generate Audit PDF: ' + (err?.message || 'Error'), { id: toastId });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  const handleShareAuditWhatsApp = async () => {
+    if (!currentCase || !evaluation || isSharingWhatsapp) return;
+    setIsSharingWhatsapp(true);
+    try {
+      await shareReportPdfOnWhatsApp(() =>
+        exportBusinessAuditPdf({
+          currentCase,
+          evaluation,
+          vitals,
+          decisionHistory,
+          consequenceHistory,
+          returnArtifact: true,
+        })
+      );
+    } finally {
+      setIsSharingWhatsapp(false);
+    }
   };
 
   // =========================================================================
@@ -1090,14 +1136,38 @@ export default function BusinessLab() {
 
                 {/* Action Buttons */}
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 dark:border-neutral-800">
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#0b0d12] border border-gray-200 dark:border-neutral-800 hover:border-gray-300 text-gray-700 dark:text-neutral-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>Print Report</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleExportAuditPdf}
+                      disabled={isExportingPdf}
+                      className="px-3 py-1.5 rounded-lg bg-gray-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-black text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      title="Download Boardroom Audit Report PDF"
+                    >
+                      {isExportingPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      <span>Export PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleShareAuditWhatsApp}
+                      disabled={isSharingWhatsapp}
+                      className="px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb858] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      title="Share Audit Report PDF via WhatsApp"
+                    >
+                      {isSharingWhatsapp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <WhatsAppIcon className="w-3.5 h-3.5" />}
+                      <span>Share PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-[#0b0d12] border border-gray-200 dark:border-neutral-800 hover:border-gray-300 text-gray-700 dark:text-neutral-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Print Report</span>
+                    </button>
+                  </div>
 
                   <button
                     type="button"

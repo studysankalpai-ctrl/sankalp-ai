@@ -18,8 +18,31 @@ const DEFAULT_MODELS = [
   { id: 'meta-llama/llama-prompt-guard-2-22m', name: 'Meta Llama Prompt Guard 2 22M', context_window: 8192, speed: 'Fast' },
 ];
 
+const VISION_MODELS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'meta-llama/llama-4-maverick-17b-128e-instruct',
+];
+
+const isVisionModel = (modelId = '') => {
+  const lower = String(modelId).toLowerCase();
+  return (
+    lower.includes('llama-4-scout') ||
+    lower.includes('llama-4-maverick') ||
+    lower.includes('vision') ||
+    lower.includes('llava')
+  );
+};
+
+const messagesContainImages = (messages = []) =>
+  Array.isArray(messages) &&
+  messages.some(
+    (m) =>
+      Array.isArray(m?.content) &&
+      m.content.some((part) => part && part.type === 'image_url')
+  );
+
 /**
- * Call Groq chat completions
+ * Call Groq chat completions (supports text and multimodal image_url payloads)
  */
 const chatCompletion = async ({
   apiKey,
@@ -33,6 +56,7 @@ const chatCompletion = async ({
   }
 
   let chosenModel = model || 'openai/gpt-oss-120b';
+  const hasImages = messagesContainImages(messages);
 
   // Guard against unavailable or deprecated models (e.g. llama-3.1-8b-instant, llama-3.3-70b-versatile)
   if (
@@ -46,20 +70,51 @@ const chatCompletion = async ({
     chosenModel = 'openai/gpt-oss-120b';
   }
 
-  try {
-    const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+  // If the request includes uploaded image(s) and a text-only model is active,
+  // auto-route to an active Groq Vision model (Llama 4 Scout).
+  if (hasImages && !isVisionModel(chosenModel)) {
+    console.log(`[Groq Service] Image payload detected with text model "${chosenModel}". Auto-routing to "${VISION_MODELS[0]}".`);
+    chosenModel = VISION_MODELS[0];
+  }
+
+  const sendRequest = async (targetModel, msgList, temp = temperature, maxTok = max_tokens) => {
+    return fetch(`${GROQ_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey.trim()}`,
       },
       body: JSON.stringify({
-        model: chosenModel,
-        messages,
-        temperature,
-        max_tokens,
+        model: targetModel,
+        messages: msgList,
+        temperature: temp,
+        max_tokens: maxTok,
       }),
     });
+  };
+
+  try {
+    let response = await sendRequest(chosenModel, messages);
+
+    // Fallback between Groq Vision models if primary vision model is unavailable on account
+    if (!response.ok && hasImages) {
+      const errPreview = await response.clone().json().catch(() => ({}));
+      const msg = (errPreview.error?.message || '').toLowerCase();
+      if (
+        response.status === 400 ||
+        response.status === 404 ||
+        msg.includes('model') ||
+        msg.includes('vision') ||
+        msg.includes('image')
+      ) {
+        const altVision = VISION_MODELS.find((v) => v !== chosenModel);
+        if (altVision) {
+          console.warn(`[Groq Service] Retrying vision request with fallback model "${altVision}".`);
+          chosenModel = altVision;
+          response = await sendRequest(chosenModel, messages);
+        }
+      }
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
@@ -97,19 +152,12 @@ const chatCompletion = async ({
           { role: 'user', content: 'Continue the response exactly from where you stopped. Do not repeat anything previously written, continue the answer seamlessly to completion.' },
         ];
 
-        const contResponse = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey.trim()}`,
-          },
-          body: JSON.stringify({
-            model: chosenModel,
-            messages: continuationMessages,
-            temperature,
-            max_tokens: Math.min(max_tokens || 4096, 4096),
-          }),
-        });
+        const contResponse = await sendRequest(
+          chosenModel,
+          continuationMessages,
+          temperature,
+          Math.min(max_tokens || 4096, 4096)
+        );
 
         if (contResponse.ok) {
           const contData = await contResponse.json();

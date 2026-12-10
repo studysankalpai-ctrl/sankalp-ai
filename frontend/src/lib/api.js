@@ -156,6 +156,8 @@ export const aiApi = {
   generateTopics: (payload) => api.post('/ai/generate-topics', payload),
   startViva: (payload) => api.post('/ai/viva/start', payload),
   respondViva: (payload) => api.post('/ai/viva/respond', payload),
+  synthesizeSpeech: (payload, config = {}) =>
+    api.post('/ai/tts', payload, { responseType: 'blob', timeout: 12000, ...config }),
 };
 
 // Coding Practice Lab Endpoints
