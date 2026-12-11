@@ -43,11 +43,11 @@ export default function PwaInstallPrompt() {
         >
           <div className="bg-white/95 dark:bg-[#0a0a0a]/95 backdrop-blur-md border border-gray-200 dark:border-neutral-800 rounded-2xl p-3.5 sm:p-4 shadow-2xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-neutral-900 border border-neutral-700/80 p-1 shrink-0 shadow-xs flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-black border border-neutral-800 overflow-hidden shrink-0 shadow-xs flex items-center justify-center">
                 <img
-                  src="/pwa-192x192.png"
+                  src="/pwa-192x192.png?v=3"
                   alt="SANKALP AI"
-                  className="w-full h-full object-contain rounded-lg"
+                  className="w-full h-full object-cover"
                 />
               </div>
               <div className="min-w-0">
@@ -94,11 +94,11 @@ export default function PwaInstallPrompt() {
             {/* Modal Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-neutral-900 border border-neutral-800 flex items-center justify-center text-white shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-black border border-neutral-800 overflow-hidden flex items-center justify-center text-white shrink-0">
                   <img
-                    src="/pwa-192x192.png"
+                    src="/pwa-192x192.png?v=3"
                     alt="SANKALP AI"
-                    className="w-7 h-7 object-contain rounded-lg"
+                    className="w-full h-full object-cover"
                   />
                 </div>
                 <div>

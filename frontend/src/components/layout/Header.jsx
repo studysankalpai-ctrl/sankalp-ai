@@ -56,11 +56,11 @@ export default function Header({ hideOnMobile = false }) {
           className="flex md:hidden items-center shrink-0 group"
           title="SANKALP AI Home"
         >
-          <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-neutral-900 border border-gray-200/70 dark:border-neutral-800">
+          <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 bg-black border border-gray-200/80 dark:border-neutral-800 shadow-2xs">
             <img
-              src="/Logo.png"
+              src="/Logo.png?v=3"
               alt="SANKALP AI"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-cover"
             />
           </div>
         </Link>

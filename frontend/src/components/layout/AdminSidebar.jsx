@@ -78,11 +78,11 @@ export default function AdminSidebar() {
       {/* Brand Header */}
       <div className="h-16 flex items-center justify-between px-5 border-b border-slate-800 shrink-0">
         <Link to="/admin" onClick={() => setMobileSidebarOpen(false)} className="flex items-center gap-2.5 group">
-          <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 bg-white/5 border border-white/10">
+          <div className="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 bg-black border border-white/15">
             <img
-              src="/Logo.png"
+              src="/Logo.png?v=3"
               alt="SANKALP Admin"
-              className="w-full h-full object-contain transition-transform group-hover:scale-105"
+              className="w-full h-full object-cover transition-transform group-hover:scale-105"
             />
           </div>
           <div className="flex flex-col">

@@ -232,11 +232,11 @@ export default function Sidebar() {
             onClick={closeMobileNav}
             className="flex items-center gap-3 overflow-hidden focus:outline-none group"
           >
-            <div className="w-9 h-9 rounded-2xl overflow-hidden flex items-center justify-center shrink-0 bg-gray-50 dark:bg-neutral-900 border border-gray-200/80 dark:border-neutral-800 shadow-2xs group-hover:shadow-sm transition-all">
+            <div className="w-9 h-9 rounded-2xl overflow-hidden flex items-center justify-center shrink-0 bg-black border border-gray-200/80 dark:border-neutral-800 shadow-2xs group-hover:shadow-sm transition-all">
               <img
-                src="/Logo.png"
+                src="/Logo.png?v=3"
                 alt="SANKALP"
-                className="w-full h-full object-contain transition-transform duration-200 group-hover:scale-105"
+                className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
               />
             </div>
             <div className={`flex flex-col ${sidebarCollapsed ? 'md:hidden' : 'flex'}`}>

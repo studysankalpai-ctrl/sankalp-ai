@@ -339,18 +339,14 @@ const NAV_ITEMS = [
   { id: 'guide', label: 'User Guide', to: '/guide' },
 ];
 
-function BrandMark({ className = 'w-5 h-5' }) {
+function BrandMark({ className = 'w-full h-full' }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path
-        d="M2.75 5.75C5.2 4.95 8.5 5.25 12 7.25C15.5 5.25 18.8 4.95 21.25 5.75V17.75C18.8 16.95 15.5 17.25 12 19.25C8.5 17.25 5.2 16.95 2.75 17.75V5.75Z"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path d="M12 7.25V19.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
+    <img
+      src="/Logo.png?v=3"
+      alt="SANKALP Logo"
+      className={`${className} object-cover`}
+      loading="eager"
+    />
   );
 }
 
@@ -960,8 +956,8 @@ export default function Landing() {
             <div className="h-14 sm:h-[60px] px-3 sm:px-4 rounded-full bg-[#0a0e18]/90 backdrop-blur-md border border-white/[0.12] shadow-[0_20px_50px_-14px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.12)] flex items-center justify-between gap-3">
               {/* Brand */}
               <Link to="/" className="flex items-center gap-2.5 pl-1 group shrink-0">
-                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/[0.08] border border-white/[0.14] flex items-center justify-center text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] group-hover:bg-white/[0.14] transition-all">
-                  <BrandMark className="w-4 h-4" />
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden bg-black border border-white/[0.18] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] group-hover:border-white/[0.32] transition-all">
+                  <BrandMark className="w-full h-full" />
                 </div>
                 <div className="leading-none">
                   <span className="font-display font-bold text-sm sm:text-[15px] tracking-tight text-white block">
@@ -2355,8 +2351,8 @@ export default function Landing() {
             <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start pb-10 border-b border-white/[0.08]">
               <div className="md:col-span-4 space-y-4">
                 <Link to="/" className="inline-flex items-center gap-3 group">
-                  <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/[0.12] flex items-center justify-center text-white">
-                    <BrandMark className="w-4.5 h-4.5" />
+                  <div className="w-9 h-9 rounded-full overflow-hidden bg-black border border-white/[0.16] flex items-center justify-center">
+                    <BrandMark className="w-full h-full" />
                   </div>
                   <div>
                     <span className="font-display font-bold text-base text-white tracking-tight block">

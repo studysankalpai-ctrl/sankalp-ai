@@ -341,7 +341,7 @@ export default function MasterPaperModal({ paper, onClose }) {
 
   <div class="exam-header">
     <div style="display: flex; align-items: center; justify-content: center; margin-bottom: 8px;">
-      <img src="${window.location.origin}/Logo.png" alt="Logo" style="height: 44px; width: auto; object-fit: contain;" />
+      <img src="${window.location.origin}/Logo.png?v=3" alt="SANKALP Logo" style="height: 44px; width: 44px; border-radius: 10px; background: #000; object-fit: cover;" />
     </div>
     <h3>UNIVERSITY END-SEMESTER EXAMINATION BOARD</h3>
     <h1>${escapeHtml(paper.paper_title)}</h1>
@@ -506,8 +506,8 @@ export default function MasterPaperModal({ paper, onClose }) {
         {/* Modal Top Actions (Hidden in Print) */}
         <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 border-b border-gray-200/90 dark:border-neutral-800 bg-gray-50/95 dark:bg-[#101218] shrink-0 print:hidden flex-wrap gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shrink-0 border border-gray-200/80 dark:border-neutral-800 bg-white dark:bg-black">
-              <img src="/Logo.png" alt="SANKALP" className="w-full h-full object-contain" />
+            <div className="w-7 h-7 rounded-lg overflow-hidden flex items-center justify-center shrink-0 border border-gray-200/80 dark:border-neutral-800 bg-black">
+              <img src="/Logo.png?v=3" alt="SANKALP" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white truncate">

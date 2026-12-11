@@ -47,9 +47,9 @@ export default function LegalDocumentLayout({
 
           <Link to="/" className="flex items-center gap-2 min-w-0">
             <img
-              src="/Logo.png"
+              src="/Logo.png?v=3"
               alt="SANKALP AI"
-              className="w-7 h-7 rounded-lg object-contain bg-gray-50 dark:bg-neutral-900 border border-gray-200/70 dark:border-neutral-800 shrink-0"
+              className="w-7 h-7 rounded-lg object-cover bg-black border border-gray-200/70 dark:border-neutral-800 shrink-0"
             />
             <span className="font-extrabold text-xs sm:text-sm tracking-tight text-gray-950 dark:text-white truncate hidden xs:inline sm:inline">
               SANKALP AI

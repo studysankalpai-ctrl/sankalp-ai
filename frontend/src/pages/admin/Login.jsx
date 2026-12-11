@@ -56,11 +56,11 @@ export default function AdminLogin() {
 
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2">
-          <div className="w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center mx-auto shadow-lg shadow-black/40">
+          <div className="w-14 h-14 rounded-2xl overflow-hidden flex items-center justify-center mx-auto bg-black border border-slate-700/80 shadow-lg shadow-black/40">
             <img
-              src="/Logo.png"
+              src="/Logo.png?v=3"
               alt="SANKALP"
-              className="w-full h-full object-contain"
+              className="w-full h-full object-cover"
               loading="eager"
             />
           </div>

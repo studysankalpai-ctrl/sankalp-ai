@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sankalp-ai-v1.0.2';
+const CACHE_NAME = 'sankalp-ai-v1.0.3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,7 +7,9 @@ const STATIC_ASSETS = [
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
-  '/favicon.svg',
+  '/apple-touch-icon.png',
+  '/favicon-48x48.png',
+  '/favicon-32x32.png',
 ];
 
 // Install: Cache core app shell
